@@ -83,11 +83,28 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   </div>
 </div>
 <div id="toast"></div>
+<div id="pcard" class="hide"><div class="pc-in">
+  <div class="pc-head"><span id="pcIns"></span><span><b id="pcName"></b><small id="pcRank"></small></span><button class="vb" id="pcX">Close</button></div>
+  <div id="pcStats" class="pc-grid"></div>
+  <p class="note" id="pcLine"></p>
+  <div class="pc-acts" id="pcActs"></div>
+  <div id="pcRep" class="hide">
+    <label style="margin:8px 0 6px">Why are you reporting this captain?</label>
+    <div class="seg" id="pcWhy"><button data-n="language">Bad language</button><button data-n="bullying">Bullying</button><button data-n="cheating">Cheating</button><button data-n="other">Other</button></div>
+    <input id="pcTxt" maxlength="300" placeholder="What happened? (optional)" style="margin-top:8px">
+    <button class="btn pri" id="pcSend" style="margin-top:8px">Send report</button>
+  </div>
+</div></div>
 <div id="tut" class="hide"><b id="tutT"></b><p id="tutP"></p><div class="row"><button class="vb" id="tutSkip">Skip tutorial</button><button class="buy" id="tutOk">Got it</button></div></div>
 <div id="onair" class="hide"></div>
 <style>
 body.cining #top,body.cining #bottom,body.cining #corner,body.cining #toast{opacity:0;pointer-events:none;transition:opacity .3s}
 #pcBody>div{margin-top:12px}
+#pcard{position:fixed;inset:0;z-index:15;display:grid;place-items:center;background:#0009;padding:16px}#pcard.hide{display:none}
+.pc-in{width:min(380px,100%);background:#0d1e33;border:1px solid #2a4a6e;border-radius:18px;padding:16px;color:#e8f0ff;max-height:90vh;overflow-y:auto}
+.pc-head{display:flex;gap:12px;align-items:center}.pc-head>span:nth-child(2){flex:1;display:grid}.pc-head b{font:400 22px 'Black Ops One',sans-serif}.pc-head small{color:#9fb3cc}
+.pc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.pc-grid div{background:#132a45;border-radius:10px;padding:8px;text-align:center}.pc-grid b{display:block;font-size:18px}.pc-grid small{color:#9fb3cc;font-size:11px}
+.pc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pc-acts button{height:44px}
 #tut{position:fixed;z-index:13;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 150px);width:min(360px,calc(100vw - 24px));background:#0d1e33f2;border:2px solid #ffc53d;border-radius:16px;padding:14px 16px;box-shadow:0 10px 40px #000a;color:#e8f0ff}
 #tut b{font:400 20px 'Black Ops One',sans-serif;color:#ffc53d;display:block;margin-bottom:6px}#tut p{margin:0 0 10px;font-size:15px;line-height:1.45}#tut .row{display:flex;gap:8px;justify-content:space-between}
 #tut.low{top:auto;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 170px)}body.cining #tut{display:none}.pcoff{display:none!important}
@@ -228,6 +245,8 @@ details ul{padding-left:18px;margin:8px 0}
     <div id="frList" class="ilist"></div>
     <h3 class="slothead">Recent captains</h3>
     <div id="frRecent" class="ilist"></div>
+    <h3 class="slothead hide" id="frBlockedH">Blocked captains</h3>
+    <div id="frBlocked" class="ilist"></div>
   </div>
 </section>
 <section class="scr hide" id="parent">

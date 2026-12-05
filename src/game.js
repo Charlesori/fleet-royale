@@ -686,7 +686,7 @@ const clock = new THREE.Clock(); let T = 0, emitAcc = 0;
 let frameErrs = 0;
 function frame() {
   requestAnimationFrame(frame);
-  try { frameBody(); } catch (e) { if (frameErrs++ < 3) console.error('frame', e); }
+  try { frameBody(); } catch (e) { if (frameErrs++ < 3) { console.error('frame', e); if (typeof CRASH !== 'undefined') CRASH.send('frame: ' + e.message, e.stack); } }
 }
 function frameBody() {
   const rdt = Math.min(0.05, clock.getDelta()); const dt = rdt * timeScale; T += dt;
@@ -951,18 +951,18 @@ function renderHUD(G) {
     if (!p.bot) { const ins = document.createElement('span'); ins.innerHTML = META.insignia(p.rank | 0, 18); ins.style.display = 'flex'; c.appendChild(ins); }
     const n = document.createElement('span'); n.textContent = p.name + (i === me ? ' (you)' : ''); c.appendChild(n);
     const pips = document.createElement('span'); pips.className = 'pips'; p.fleet.forEach((s, j) => { const e = document.createElement('i'); if (G.sunk.some((q) => q.p === i && q.i === j)) e.className = 'x'; pips.appendChild(e); }); c.appendChild(pips);
-    const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); chips.appendChild(c); });
+    const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); c.style.cursor = 'pointer'; c.onclick = () => PCARD.open({ id: p.id || (p.bot ? 'bot' + i : 'you'), name: p.name, bot: p.bot, lvl: p.lvl, rank: p.rank }); chips.appendChild(c); });
   const Me = G.players[me]; const wl = $('#wlist'); wl.textContent = '';
   if (Me) {
     if (myTurn && (!FR.hasReq(Me, UI.weapon) || (isPlane(UI.weapon) ? !(Me.air || []).some((a) => 'p:' + a.id === UI.weapon && !a.ready) : FR.costOf(Me, UI.weapon) > Me.energy))) UI.weapon = 'fire';
     ['fire', ...Me.kit].forEach((w) => { const b = document.createElement('button'); b.className = 'wb' + (UI.weapon === w ? ' on' : ''); b.dataset.w = w;
       const a = document.createElement('span'); a.textContent = FR.WEAPONS[w].n + ((Me.mk || {})[w] >= 2 ? ' II' : ''); const e = document.createElement('em'); const cst = FR.costOf(Me, w); e.textContent = cst ? cst + ' energy' : 'free';
-      const lostReq = w !== 'fire' && !FR.hasReq(Me, w); if (lostReq) { e.textContent = FR.reqText(w) + ' lost'; b.classList.add('lost'); }
+      const lostReq = w !== 'fire' && !FR.hasReq(Me, w); if (lostReq) { const had = (FR.reqFor(w) || []).some((c) => Me.fleet.some((sh) => sh.cls === c)); e.textContent = had ? FR.reqText(w) + ' lost' : 'Needs ' + FR.reqText(w).toLowerCase(); b.classList.add('lost'); }
       b.append(a, e); b.disabled = !myTurn || cst > Me.energy || busy || lostReq; b.onclick = () => { SFX.init(); SFX.click(); UI.weapon = w; UI.dir = (FR.WEAPONS[w].dirs || ['h'])[0]; UI.aim = null; showAim(); renderHUD(latest); }; wl.appendChild(b); });
     (Me.air || []).forEach((pl) => { const A = FR.AIRCRAFT[pl.id]; const w = 'p:' + pl.id; const b = document.createElement('button'); b.className = 'wb plane' + (UI.weapon === w ? ' on' : '');
       const a = document.createElement('span'); a.textContent = A.n.split(' ')[0] + (pl.lvl > 1 ? ' ' + ['', '', 'II', 'III'][pl.lvl] : ''); const e = document.createElement('em');
       e.textContent = A.passive ? (pl.ready ? 'refuel ' + pl.ready : 'on patrol') : pl.ready ? pl.ready + ' turn' + (pl.ready > 1 ? 's' : '') : 'ready'; b.append(a, e);
-      const lostC = !FR.hasReq(Me, w); if (lostC) { e.textContent = 'Carrier lost'; b.classList.add('lost'); }
+      const lostC = !FR.hasReq(Me, w); if (lostC) { e.textContent = Me.fleet.some((sh) => sh.cls === 'carrier') ? 'Carrier lost' : 'Needs carrier'; b.classList.add('lost'); }
       b.disabled = A.passive || !myTurn || pl.ready > 0 || busy || lostC;
       b.onclick = () => { SFX.init(); SFX.click(); UI.weapon = w; UI.dir = (A.dirs || ['h'])[0]; UI.aim = A.kind === 'sonobuoy' ? [0, 0] : null; showAim(); renderHUD(latest); }; wl.appendChild(b); });
   }
@@ -1251,7 +1251,7 @@ const CHAT = {
   badge() { $('#unread').textContent = this.unread; $('#unread').classList.toggle('hide', !this.unread); },
   visible(m) { return m.to === 'all' || m.to === myId() || m.from === myId(); },
   add(m, announce) { if (this.seen.has(m.id)) return; this.seen.add(m.id); if (!this.visible(m)) return;
-    if (m.from !== myId() && !String(m.from).startsWith('bot')) { if (m.voice && !PC.voice()) return; if (!m.voice && PC.quickOnly() && !QUICK.includes(m.text)) m = { ...m, text: '(message hidden by parent controls)', hidden: true }; } this.list.push(m); this.list.sort((a, b) => a.at - b.at); if (this.list.length > 60) this.list.shift();
+    if (m.from !== myId() && !String(m.from).startsWith('bot')) { if (SAFE.hidden(m.from)) return; if (m.voice && !PC.voice()) return; if (!m.voice && PC.quickOnly() && !QUICK.includes(m.text)) m = { ...m, text: '(message hidden by parent controls)', hidden: true }; } this.list.push(m); this.list.sort((a, b) => a.at - b.at); if (this.list.length > 60) this.list.shift();
     if (announce && m.from !== myId()) { const pv = m.to !== 'all'; if (!this.open) { this.unread++; this.badge(); }
       if (m.voice) { toast((pv ? 'Private radio from ' : 'Radio: ') + m.name, pv ? '#ffd23f' : '#45e08a', 2500); RADIOFX.enqueue(m); }
       else { SFX.radio(); toast((pv ? 'Private from ' : '') + m.name + ': ' + m.text, pv ? '#ffd23f' : false, 3500);
@@ -1582,7 +1582,7 @@ const NET = {
   drawLobby(d) {
     if ($('#friends').classList.contains('hide')) show('lobby'); else FRIENDS.render(); const ul = $('#lPlayers'); ul.textContent = '';
     this.roster.forEach((p, i) => { const li = el('li'); li.style.setProperty('--c', FR.COLORS[i]); const ins = el('span'); ins.style.flex = 'none'; ins.innerHTML = p.bot ? '' : META.insignia(p.rank | 0, 30); li.appendChild(ins);
-      const n = el('span', null, p.name + (p.id === BK.uid ? ' (you)' : '')); li.appendChild(n);
+      const n = el('span', null, p.name + (p.id === BK.uid ? ' (you)' : '')); n.style.cursor = 'pointer'; n.onclick = () => PCARD.open({ id: p.id || 'bot' + i, name: p.name, bot: p.bot, lvl: p.lvl, rank: p.rank }); li.appendChild(n);
       li.appendChild(el('small', null, p.bot ? 'bot' : p.id === d.host ? 'host · ' + META.RANKS[p.rank | 0].n : META.RANKS[p.rank | 0].n));
       if (this.isHost && p.bot) { const b = el('button', null, 'Remove'); b.onclick = () => this.write({ roster: this.roster.filter((q) => q !== p) }); li.appendChild(b); } ul.appendChild(li); });
     $('#hostCtl').classList.toggle('hide', !this.isHost); $('#btnStart').classList.toggle('hide', !this.isHost); $('#btnAddBot').disabled = this.roster.length >= 4; $('#btnStart').disabled = this.roster.length < 2;
@@ -1679,8 +1679,11 @@ const FRIENDS = {
       const acts = el('div', 'acts');
       if (on && w.st === 'lobby' && w.code && mode !== 'online') { const b = el('button', 'buy', 'Join'); b.onclick = () => { $('#friends').classList.add('hide'); NET.join(w.code); }; acts.appendChild(b); }
       if (on && mode === 'online' && NET.doc && NET.doc.status === 'lobby') { const b = el('button', 'buy', 'Invite'); b.onclick = () => this.invite(f); acts.appendChild(b); }
+      const cd = el('button', null, 'Card'); cd.onclick = () => PCARD.open({ id: f.id, name: f.name, rank: d ? META.rankOf(+d.xp || 0) : 0 }); acts.appendChild(cd);
       const rm = el('button', null, 'Remove'); rm.onclick = () => this.remove(f.id); acts.appendChild(rm);
       it.querySelector('.tx').appendChild(acts); box.appendChild(it); });
+    const bl = $('#frBlocked'); bl.textContent = ''; const bs = SAFE.blocked(); $('#frBlockedH').classList.toggle('hide', !bs.length);
+    bs.forEach((b) => { const it = item({ title: b.name, sub: 'Blocked: no messages or invites' }); const u = el('button', 'buy', 'Unblock'); u.style.justifySelf = 'start'; u.style.marginTop = '6px'; u.onclick = () => { SAFE.unblock(b.id); this.render(); }; it.querySelector('.tx').appendChild(u); bl.appendChild(it); });
     const rb = $('#frRecent'); rb.textContent = ''; const rec = PROF.p.recent.filter((r) => !PROF.p.friends.some((f) => f.id === r.id));
     if (!rec.length) rb.appendChild(el('p', 'note', 'Captains from your online battles appear here.'));
     rec.forEach((r) => { const it = item({ title: r.name, sub: 'Battled ' + this.ago(r.at) }); const b = el('button', 'buy', 'Add friend'); b.style.justifySelf = 'start'; b.style.marginTop = '6px'; b.onclick = () => this.addId(r.id, r.name); it.querySelector('.tx').appendChild(b); rb.appendChild(it); });
@@ -1688,7 +1691,7 @@ const FRIENDS = {
   invite(f) { BK.db.collection('invites').add({ from: BK.uid, fromName: PROF.p.name, to: f.id, code: NET.code, at: Date.now() }).then(() => toast('Invite sent to ' + f.name, '#45e08a')).catch(() => toast('Invite not sent')); },
   listenInvites() { if (this.invUnsub) return;
     this.invUnsub = BK.db.collection('invites').where('to', '==', BK.uid).limit(20).onSnapshot((q) => {
-      const fresh = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => Date.now() - v.at < 15 * 60000 && !this.dismissed.has(v.id) && (PC.s.inv !== 'friends' || PROF.p.friends.some((f) => f.id === v.from))).sort((a, b) => b.at - a.at)[0];
+      const fresh = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => Date.now() - v.at < 15 * 60000 && !this.dismissed.has(v.id) && !SAFE.isBlocked(v.from) && (PC.s.inv !== 'friends' || PROF.p.friends.some((f) => f.id === v.from))).sort((a, b) => b.at - a.at)[0];
       if (!fresh) { $('#invite').classList.add('hide'); return; }
       this.cur = fresh; $('#invT').textContent = String(fresh.fromName || 'A friend').slice(0, 14) + ' invites you to battle'; $('#invS').textContent = 'Game code ' + String(fresh.code).slice(0, 5);
       $('#invite').classList.toggle('hide', mode !== 'home'); if (fresh.id !== this.lastTold) { this.lastTold = fresh.id; SFX.radio(); toast(String(fresh.fromName || 'A friend').slice(0, 14) + ' invites you to battle', '#45e08a', 4000); buzz([80, 60, 80]); } }, () => {}); },
@@ -1701,6 +1704,63 @@ $('#btnFrAdd').addEventListener('click', () => FRIENDS.add($('#frCode').value));
 $('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS.add($('#frCode').value); });
 $('#btnInvJoin').addEventListener('click', () => { const c = FRIENDS.cur; if (!c) return; FRIENDS.dismiss(); NET.join(c.code); });
 $('#btnInvX').addEventListener('click', () => FRIENDS.dismiss());
+
+/* ======================= CRASH REPORTS ======================= */
+const CRASH = { n: 0, seen: new Set(),
+  send(msg, stack) { try {
+    msg = String(msg || 'error').slice(0, 400); if (this.n >= 5 || this.seen.has(msg) || !BK.db || BK.kind !== 'firebase' || !BK.uid) return; this.seen.add(msg); this.n++;
+    BK.db.collection('crashes').add({ v: APPV, msg, stack: String(stack || '').slice(0, 1800), ua: navigator.userAgent.slice(0, 200), at: Date.now(), where: String(mode) + (latest ? ':' + latest.status : ''), uid: BK.uid }).catch(() => {});
+  } catch (e) {} },
+};
+addEventListener('error', (e) => CRASH.send(e.message, e.error && e.error.stack));
+addEventListener('unhandledrejection', (e) => { const r = e.reason || {}; CRASH.send('promise: ' + (r.message || r), r.stack); });
+
+/* ======================= CAPTAIN CARDS + REPORT / MUTE / BLOCK ======================= */
+const SAFE = {
+  muted: new Set(),
+  blocked() { return Array.isArray(PROF.p.blocked) ? PROF.p.blocked : (PROF.p.blocked = []); },
+  isBlocked(id) { return this.blocked().some((b) => b.id === id); },
+  hidden(id) { return this.muted.has(id) || this.isBlocked(id); },
+  block(id, name) { if (!this.isBlocked(id)) this.blocked().push({ id, name: String(name || 'Captain').slice(0, 14) }); PROF.p.friends = PROF.p.friends.filter((f) => f.id !== id); PROF.save(); toast(String(name).slice(0, 14) + ' is blocked. You will not see their messages or invites.', '#ffd23f', 3500); },
+  unblock(id) { PROF.p.blocked = this.blocked().filter((b) => b.id !== id); PROF.save(); },
+};
+const PCARD = {
+  cur: null,
+  flagship(d) { let best = null; Object.keys(d.ships || {}).forEach((sid) => { const h = FR.HULLS[sid]; if (h && (!best || (h.price || 0) > (best.price || 0))) best = h; }); return best ? best.n : 'Standard fleet'; },
+  stat(b, s) { const d = el('div'); d.appendChild(el('b', null, String(b))); d.appendChild(el('small', null, s)); return d; },
+  async open(o) {
+    if (!o || !o.id) return; audioOn(); SFX.click(); this.cur = o; $('#pcRep').classList.add('hide'); $('#pcard').classList.remove('hide');
+    $('#pcName').textContent = o.name || 'Captain'; $('#pcIns').innerHTML = o.bot ? '' : META.insignia(o.rank | 0, 40); $('#pcRank').textContent = o.bot ? 'Bot captain' : META.RANKS[o.rank | 0].n;
+    const g = $('#pcStats'); g.textContent = ''; $('#pcLine').textContent = '';
+    if (o.bot) { const pr = botP(o.name); $('#pcLine').textContent = '"' + pr.start + '"'; ['Easy', 'Veteran', 'Admiral'].forEach((x, i) => { if (i === (o.lvl | 0)) g.appendChild(this.stat(x, 'skill')); }); }
+    else {
+      let d = o.id === myId() || o.id === BK.uid ? PROF.p : null;
+      if (!d && BK.db) { $('#pcLine').textContent = 'Loading service record…'; try { const snap = await BK.db.doc('profiles/' + o.id).get(); d = snap.exists ? snap.data() : null; } catch (e) {} }
+      if (this.cur !== o) return;
+      if (d) { const st = d.stats || {}; $('#pcRank').textContent = META.RANKS[META.rankOf(+d.xp || 0)].n + ' · ' + (+d.xp || 0) + ' merit'; $('#pcIns').innerHTML = META.insignia(META.rankOf(+d.xp || 0), 40);
+        g.appendChild(this.stat(st.games | 0, 'battles')); g.appendChild(this.stat(st.wins | 0, 'victories')); g.appendChild(this.stat(st.games ? Math.round(100 * (st.wins | 0) / st.games) + '%' : '–', 'win rate'));
+        g.appendChild(this.stat(st.sinks | 0, 'ships sunk')); g.appendChild(this.stat(st.shots ? Math.round(100 * (st.hits | 0) / st.shots) + '%' : '–', 'accuracy')); g.appendChild(this.stat(st.bestStreak | 0, 'best streak'));
+        $('#pcLine').textContent = 'Flagship: ' + this.flagship(d) + (d.tag ? ' · Friend code ' + d.tag : ''); }
+      else $('#pcLine').textContent = 'Service record not available offline.';
+    }
+    this.acts();
+  },
+  acts() { const o = this.cur, a = $('#pcActs'); a.textContent = ''; const human = !o.bot && o.id !== myId() && o.id !== BK.uid && BK.kind === 'firebase';
+    const btn = (t, f, cls) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), t); b.onclick = f; a.appendChild(b); };
+    if (!human) return;
+    if (!SAFE.isBlocked(o.id) && !PROF.p.friends.some((f) => f.id === o.id)) btn('Add friend', () => { FRIENDS.addId(o.id, o.name); this.acts(); });
+    btn(SAFE.muted.has(o.id) ? 'Unmute' : 'Mute', () => { if (SAFE.muted.has(o.id)) SAFE.muted.delete(o.id); else SAFE.muted.add(o.id); toast(SAFE.muted.has(o.id) ? 'Muted for this session' : 'Unmuted'); this.acts(); });
+    btn(SAFE.isBlocked(o.id) ? 'Unblock' : 'Block', () => { if (SAFE.isBlocked(o.id)) SAFE.unblock(o.id); else SAFE.block(o.id, o.name); this.acts(); });
+    btn('Report', () => { $('#pcRep').classList.remove('hide'); $$('#pcWhy button').forEach((b) => b.classList.remove('on')); this.why = ''; $('#pcTxt').value = ''; }, 'alt');
+  },
+  async report() { const o = this.cur; if (!o || !this.why) { toast('Choose a reason first'); return; }
+    try { await BK.db.collection('reports').add({ from: BK.uid, about: o.id, aboutName: String(o.name || '').slice(0, 14), reason: this.why, text: $('#pcTxt').value.trim().slice(0, 300), at: Date.now(), game: mode === 'online' ? String(NET.code || '') : '' });
+      toast('Report sent. Thank you, Captain.', '#45e08a', 3000); $('#pcRep').classList.add('hide'); } catch (e) { toast('Could not send the report. Try again.'); } },
+};
+$$('#pcWhy button').forEach((b) => b.addEventListener('click', () => { PCARD.why = b.dataset.n; $$('#pcWhy button').forEach((q) => q.classList.toggle('on', q === b)); }));
+$('#pcSend').addEventListener('click', () => PCARD.report());
+$('#pcX').addEventListener('click', () => { $('#pcard').classList.add('hide'); PCARD.cur = null; });
+$('#pcard').addEventListener('click', (e) => { if (e.target.id === 'pcard') { $('#pcard').classList.add('hide'); PCARD.cur = null; } });
 
 /* ======================= GUIDED TUTORIAL ======================= */
 const TUT = {
