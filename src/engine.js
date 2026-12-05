@@ -26,6 +26,12 @@
   const REQ = { air: ['carrier'], thunder: ['battleship'], incendiary: ['battleship'], cluster: ['cruiser'], radar: ['cruiser', 'destroyer'], jammer: ['destroyer'], torpedo: ['submarine'], drone: ['patrol'], repair: ['patrol'] };
   const reqFor = (w) => (String(w).startsWith('p:') ? ['carrier'] : REQ[w] || null);
   const capFor = (n) => 3 * n + 2;
+  const DOCTRINES = {
+    striker: { n: 'Gunline', d: 'Shell hits give +1 extra energy.' },
+    ironclad: { n: 'Ironclad', d: 'Your biggest ship gets an extra armour plate.' },
+    recon: { n: 'Recon', d: 'Radar and recon drones cost 1 less energy.' },
+    raider: { n: 'Raider', d: 'Start with +2 energy; torpedoes cost 1 less.' },
+  };
   const DEFAULT_COMP = { 3: ['std_carrier', 'std_cruiser', 'std_patrol'], 4: ['std_carrier', 'std_battleship', 'std_submarine', 'std_patrol'],
     5: ['std_carrier', 'std_battleship', 'std_cruiser', 'std_submarine', 'std_patrol'], 6: ['std_carrier', 'std_battleship', 'std_cruiser', 'std_destroyer', 'std_submarine', 'std_patrol'] };
   // Back-compat alias: the standard 4-ship fleet.
@@ -122,6 +128,8 @@
       if ((w === 'thunder' || w === 'cluster') && afloat(P, 'missiles')) c--;
       if (w === 'torpedo' && afloat(P, 'torp')) c--;
       if (w === 'jammer' && afloat(P, 'ew')) c--;
+      if ((w === 'radar' || w === 'drone') && P.doc === 'recon') c--;
+      if (w === 'torpedo' && P.doc === 'raider') c--;
       if (w === 'repair' && hasMod(P, 'spares')) c -= 2;
       if (w === 'air' && (P.air || []).some((a) => a.id === 'tanker')) c--;
     }
@@ -201,7 +209,10 @@
         st: { use: {}, hitw: {}, sinks: 0, kills: 0, carriers: 0, lost: 0 },
       };
       P.fleet = fleet0.map((s, j) => ({ k: 's' + j, dir: s.dir, cells: s.cells, ...shipStats(comp[j]) }));
+      P.doc = DOCTRINES[p.doctrine] && !opts.stock ? p.doctrine : '';
       if (hasMod(P, 'fuel')) P.energy = 3;
+      if (P.doc === 'raider') P.energy += 2;
+      if (P.doc === 'ironclad') { const big = P.fleet.slice().sort((a, b) => b.cells.length - a.cells.length)[0]; if (big) big.def = (big.def | 0) + 1; }
       const nm = (afloat(P, 'mines') ? 2 : 0) + (hasMod(P, 'minefield') ? 2 : 0), nd = (afloat(P, 'decoys') ? 2 : 0) + (hasMod(P, 'decoy') ? 2 : 0);
       const fc = freeCells(P, i, rnd); P.mines = fc.slice(0, nm); P.decoys = fc.slice(nm, nm + nd);
       return P;
@@ -209,7 +220,7 @@
     const G = {
       v: 4, q: Q, n: nShips, pu, gid: Math.floor(rnd() * 1e9).toString(36) + Date.now().toString(36), status: 'playing', players: ps, stock: !!opts.stock,
       turn: Math.floor(rnd() * ps.length), round: 1, shots: {}, radar: [], intel: [], sunk: [], out: [],
-      winner: null, seq: 0, last: [], log: [], turnAt: Date.now(), teams: opts.teams && ps.length === 4 ? [0, 1, 1, 0] : null, rocks: (opts.rocks || []).slice(), crates: [], bounty: -1,
+      winner: null, seq: 0, last: [], log: [], turnAt: Date.now(), teams: opts.teams && ps.length === 4 ? [0, 1, 1, 0] : null, pacts: [], offers: [], rocks: (opts.rocks || []).slice(), crates: [], bounty: -1,
     };
     ps.forEach((P, i) => { if (!hasMod(P, 'sonar')) return;
       ps.forEach((Q2, z) => { if (z === i) return; const c = []; Q2.fleet.forEach((s) => { if (s.stealth < 1) s.cells.forEach((xy) => c.push(xy)); });
@@ -221,7 +232,8 @@
   const shipHit = (G, cells) => cells.every(([x, y]) => isHit(G, x, y));
   const isSunk = (G, p, i) => G.sunk.some((s) => s.p === p && s.i === i);
   const sameTeam = (G, a, b) => !!(G.teams && G.teams[a] != null && G.teams[a] === G.teams[b]);
-  const enemyZone = (G, me, z) => z !== me && z < G.players.length && G.players[z].alive && !sameTeam(G, me, z);
+  const allied = (G, a, b) => !!(G.pacts && G.pacts.some(([x, y]) => (x === a && y === b) || (x === b && y === a)));
+  const enemyZone = (G, me, z) => z !== me && z < G.players.length && G.players[z].alive && !sameTeam(G, me, z) && !allied(G, me, z);
   const targetable = (G, me, x, y) => inBoard(x, y) && enemyZone(G, me, zoneOf(x, y)) && !G.shots[key(x, y)] && !isRock(x, y);
   function shipAt(G, x, y) {
     const z = zoneOf(x, y); const p = G.players[z]; if (!p) return null;
@@ -234,7 +246,12 @@
     if (t <= G.turn) { G.round++;
       if (G.crates && G.round % 3 === 0 && G.crates.length < 2) { const zs = G.players.map((p, i) => i).filter((i) => G.players[i].alive); const z = zs[Math.floor(Math.random() * zs.length)], [ox, oy] = origin(z), open = [];
         for (let x = ox; x < ox + Q; x++) for (let y = oy; y < oy + Q; y++) if (!G.shots[key(x, y)] && !isRock(x, y) && !shipAt(G, x, y) && !G.crates.some(([a, b]) => a === x && b === y)) open.push([x, y]);
-        if (open.length) { const c = open[Math.floor(Math.random() * open.length)]; G.crates.push(c); ev.push({ t: 'crate', x: c[0], y: c[1], p: z }); } } }
+        if (open.length) { const c = open[Math.floor(Math.random() * open.length)]; G.crates.push(c); ev.push({ t: 'crate', x: c[0], y: c[1], p: z }); } }
+      if (G.crates && G.round % 4 === 2 && G.round > 2) { const k = ['fog', 'squall', 'whirlpool', 'supply'][Math.floor(Math.random() * 4)]; G.event = { k, until: G.round + 1 };
+        if (k === 'supply') G.players.forEach((Q2) => { if (Q2.alive) Q2.energy = Math.min(maxEnergy(Q2), Q2.energy + 2); });
+        if (k === 'whirlpool') G.players.forEach((Q2, z) => { if (!Q2.alive) return; const c = []; Q2.fleet.forEach((sh) => { if (!sh.down) sh.cells.forEach(([x, y]) => { if (!G.shots[key(x, y)]) c.push([x, y]); }); });
+          if (!c.length) return; const [x, y] = c[Math.floor(Math.random() * c.length)]; G.players.forEach((O, by) => { if (by !== z && O.alive) G.intel.push({ by, x, y }); }); });
+        ev.push({ t: 'event', k }); } }
     G.turn = t;
     const P = G.players[t];
     P.energy = Math.min(maxEnergy(P), P.energy + 1 + (afloat(P, 'command') ? 1 : 0));
@@ -268,7 +285,7 @@
     if (ship.def > 0) { ship.def--; ev.push({ t: 'deflect', x, y, by: me, p: res.p, left: ship.def }); return { deflect: true }; }
     G.shots[k] = { r: 'h', by: me };
     P.hits++; P.st.hitw[w] = (P.st.hitw[w] || 0) + 1;
-    const bonus = 1 + (w === 'fire' && afloat(P, 'bigguns') ? 1 : 0) + (w === 'fire' && hasMod(P, 'gunnery') ? 1 : 0);
+    const bonus = 1 + (w === 'fire' && afloat(P, 'bigguns') ? 1 : 0) + (w === 'fire' && hasMod(P, 'gunnery') ? 1 : 0) + (w === 'fire' && P.doc === 'striker' ? 1 : 0);
     P.energy = Math.min(maxEnergy(P), P.energy + bonus);
     ev.push({ t: 'hit', x, y, by: me, p: res.p });
     if (shipHit(G, ship.cells) && !isSunk(G, res.p, res.i)) {
@@ -313,6 +330,7 @@
     useG(G);
     const P = G.players[me];
     if (w !== 'fire' && !hasReq(P, w)) return 'You need a ' + reqText(w) + ' afloat for that';
+    if ((w === 'radar' || w === 'drone') && G.event && G.event.k === 'fog' && G.round <= G.event.until) return 'Fog bank: radar and drones are blind until it lifts';
     if (String(w).startsWith('p:')) {
       const id = w.slice(2), A = AIRCRAFT[id], pl = (P.air || []).find((a) => a.id === id);
       if (!A || !pl || A.passive) return 'That aircraft is not in your air wing';
@@ -368,12 +386,16 @@
     const G = clone(G0); const ev = []; delete G._retal;
     if (a.type === 'skip') { ev.push({ t: 'skip', p: G.turn }); G.log.push(G.players[G.turn].name + ' ran out of time'); return finish(G, ev, me, true); }
     if (a.type === 'sortie') return sortie(G, me, a, ev);
+    if (a.type === 'offer' || a.type === 'accept' || a.type === 'decline' || a.type === 'betray') return diplo(G, me, a, ev);
     const w = a.type; if (!WEAPONS[w]) return { ok: false, err: 'Unknown action' };
     const err = check(G, me, w, a.x, a.y, a.dir); if (err) return { ok: false, err };
     const P = G.players[me]; const { x, y, dir } = a;
     const cost = costOf(P, w); P.energy -= cost; if (w === 'air' && cost === 0) P.airUsed = true; else if (w === 'air') P.airUsed = true;
     P.st.use[w] = (P.st.use[w] || 0) + 1;
-    if (w === 'fire') { ev.push({ t: 'shell', by: me, x, y }); strike(G, me, x, y, ev, w); }
+    if (w === 'fire') { let tx = x, ty = y;
+      if (G.event && G.event.k === 'squall' && G.round <= G.event.until && Math.random() < 0.35) { const adj = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy]).filter(([a2, b2]) => targetable(G, me, a2, b2) && zoneOf(a2, b2) === zoneOf(x, y));
+        if (adj.length) { [tx, ty] = adj[Math.floor(Math.random() * adj.length)]; ev.push({ t: 'drift', by: me, x, y, tx, ty }); } }
+      ev.push({ t: 'shell', by: me, x: tx, y: ty }); strike(G, me, tx, ty, ev, w); }
     else if (w === 'incendiary') {
       ev.push({ t: 'shell', by: me, x, y, inc: true }); const r = strike(G, me, x, y, ev, w); const s = shipAt(G, x, y);
       if (r && r.hit && s && !isSunk(G, s.p, s.i)) {
@@ -431,8 +453,27 @@
     G.intel = G.intel.filter((c) => !G.shots[key(c.x, c.y)]);
     return finish(G, ev, me, WEAPONS[w].ends);
   }
+  // Truces between two captains in free-for-all battles. They never end your turn.
+  function diplo(G, me, a, ev) {
+    G.pacts = G.pacts || []; G.offers = G.offers || []; const o = a.to != null ? a.to : a.from, O = G.players[o];
+    if (G.teams) return { ok: false, err: 'Truces are only for free-for-all battles' };
+    if (!O || o === me || !O.alive) return { ok: false, err: 'That captain is not in the battle' };
+    if (a.type === 'offer') { if (allied(G, me, o)) return { ok: false, err: 'You already have a truce' }; if (G.players.filter((p) => p.alive).length < 3) return { ok: false, err: 'Truces need at least three fleets afloat' };
+      if (G.offers.some((f) => f.from === me && f.to === o)) return { ok: false, err: 'Offer already sent' };
+      G.offers.push({ from: me, to: o, round: G.round }); ev.push({ t: 'offer', from: me, to: o }); }
+    else if (a.type === 'accept') { const i = G.offers.findIndex((f) => f.from === o && f.to === me); if (i < 0) return { ok: false, err: 'No offer from that captain' };
+      G.offers.splice(i, 1); G.pacts.push([o, me, G.round]); ev.push({ t: 'pact', a: o, b: me }); G.log.push(G.players[o].name + ' and ' + G.players[me].name + ' signed a truce'); }
+    else if (a.type === 'decline') { G.offers = G.offers.filter((f) => !(f.from === o && f.to === me)); ev.push({ t: 'decline', from: o, to: me }); }
+    else if (a.type === 'betray') { if (!allied(G, me, o)) return { ok: false, err: 'You have no truce with that captain' };
+      G.pacts = G.pacts.filter(([x, y]) => !((x === me && y === o) || (x === o && y === me))); const P = G.players[me]; P.energy = Math.min(maxEnergy(P) + 2, P.energy + 2);
+      ev.push({ t: 'betray', by: me, p: o }); G.log.push(P.name + ' broke the truce with ' + O.name); }
+    G.seq++; G.last = ev; return { ok: true, G };
+  }
   function finish(G, ev, me, ends) {
     const alive = G.players.filter((p) => p.alive);
+    if (G.pacts && G.pacts.length) { G.pacts = G.pacts.filter(([x, y]) => G.players[x].alive && G.players[y].alive);
+      const ids = alive.map((p) => G.players.indexOf(p)); if (ids.length >= 2 && ids.every((x, i) => ids.every((y, j) => i === j || allied(G, x, y)))) { G.pacts = []; ev.push({ t: 'pactend' }); } }
+    if (G.offers && G.offers.length) G.offers = G.offers.filter((f) => G.round - f.round <= 2 && G.players[f.from].alive && G.players[f.to].alive);
     const sides = new Set(alive.map((p) => (G.teams ? 't' + G.teams[G.players.indexOf(p)] : p.id + G.players.indexOf(p))));
     if (alive.length <= 1 || sides.size <= 1) {
       G.status = 'over'; G.winner = alive.length ? G.players.indexOf(alive[0]) : me; if (G.teams) G.winTeam = G.teams[G.winner];
@@ -445,6 +486,10 @@
 
   // ---------- Bot AI ----------
   function botMove(G, me, rnd = Math.random) {
+    useG(G); const off = (G.offers || []).find((f) => f.to === me);
+    if (off) return { type: rnd() < 0.55 ? 'accept' : 'decline', by: me, from: off.from };
+    const pact = (G.pacts || []).find(([x, y]) => x === me || y === me);
+    if (pact && G.round - (pact[2] || 0) >= 3 && rnd() < 0.2) return { type: 'betray', by: me, to: pact[0] === me ? pact[1] : pact[0] };
     const a = botMove0(G, me, rnd); if (!a || a.type === 'skip' || a.type === 'sortie') return a;
     if (!check(G, me, a.type, a.x, a.y, a.dir)) return a;
     const open = []; for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (targetable(G, me, x, y)) open.push([x, y]);
@@ -504,7 +549,7 @@
     return { type: 'fire', by: me, x: c[0], y: c[1] };
   }
 
-  const api = { sameTeam, enemyZone, genRocks, setRocks, isRock, CLASSES, CLS, REQ, reqFor, reqText, hasReq, capFor, DEFAULT_COMP, STD_OF, cleanComp, lensOf, AIRCRAFT, planeCd, cleanAir, SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
+  const api = { allied, DOCTRINES, sameTeam, enemyZone, genRocks, setRocks, isRock, CLASSES, CLS, REQ, reqFor, reqText, hasReq, capFor, DEFAULT_COMP, STD_OF, cleanComp, lensOf, AIRCRAFT, planeCd, cleanAir, SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
     randomFleet, validFleet, newGame, act, check, botMove, targetable, shipAt, lineCells, areaCells, shipHit, costOf, isSunk, cleanKit, shipStats, maxEnergy, cleanMods };
   Object.defineProperty(api, 'N', { get: () => N }); Object.defineProperty(api, 'Q', { get: () => Q });
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FR = api;

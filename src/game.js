@@ -824,7 +824,7 @@ function setZones(G, players) {
     zoneU[z].value.set(c.r, c.g, c.b, p ? (G && p.alive === false ? 0.15 : 1) : 0); }
   if (islandsFor !== ps.length) { islandsFor = ps.length; islands.clear(); lighthouseLights = []; for (let z = ps.length; z < 4; z++) buildIsland(z); }
 }
-function shipVisible(G, p, i) { return p === me || G.status === 'over' || G.sunk.some((s) => s.p === p && s.i === i); }
+function shipVisible(G, p, i) { return p === me || REPLAY.on || G.status === 'over' || G.sunk.some((s) => s.p === p && s.i === i); }
 function syncShips(G, animate) {
   const want = new Set();
   G.players.forEach((P, p) => P.fleet.forEach((s, i) => { if (!shipVisible(G, p, i)) return; const k = p + '-' + i; want.add(k);
@@ -868,7 +868,32 @@ function renderCrates(G) { const list = (G && G.crates) || [], sig = JSON.string
 function musicLevel(G) { if (!G || G.status !== 'playing') return 0; const alive = G.players.filter((p) => p.alive).length; return G.out.length || alive <= 2 || G.round > 12 ? 2 : 1; }
 function fullSync(G) { setBoard(G.q); renderRocks(G.rocks); renderCrates(G); syncShips(G); syncMarkers(G); setZones(G); renderHUD(G); MUSIC.setLevel(musicLevel(G)); }
 
-function receive(G) { if (!G) return; if (G.wx) WX.set(G.wx); latest = G; queue.push(G); pump(); }
+/* ---------- Match replays: every state of the last battle, replayed with all fleets visible ---------- */
+const REPLAY = { states: [], gid: null, on: false, timer: null, i: 0,
+  rec(G) { if (this.on || !G || !G.players) return; if (G.gid !== this.gid) { this.gid = G.gid; this.states = []; } const last = this.states[this.states.length - 1];
+    if (last && last.seq === G.seq && last.status === G.status) return; if (this.states.length < 600) this.states.push(JSON.parse(JSON.stringify(G))); },
+  can() { return this.states.length > 2; },
+  start() { if (!this.can()) return; audioOn(); const s = this.states; this.on = true; this.saved = { mode, me }; resetBoard(); mode = 'replay'; me = this.saved.me; show(null); $('#bottom').classList.add('hide');
+    $('#replayBar').classList.remove('hide'); this.i = 0; viewAll(); UI.view = 'all'; this.feed(); },
+  feed() { if (!this.on) return; const s = this.states; if (this.i >= s.length) { $('#rpInfo').textContent = 'Replay finished'; return; }
+    const G = s[this.i++]; latest = G; queue.push(G); pump(); $('#rpInfo').textContent = 'Replay · turn ' + this.i + ' of ' + s.length; this.timer = setTimeout(() => this.feed(), (G.last && G.last.length ? 2400 : 900) / (this.fast ? 3 : 1)); },
+  stop() { clearTimeout(this.timer); this.on = false; $('#replayBar').classList.add('hide'); const sv = this.saved || { mode: 'home', me: 0 }; me = sv.me; leaveGame(); },
+};
+let evFx = null;
+function applyEventFx(k, on) { if (evFx === (on ? k : null)) return; if (evFx === 'fog' || evFx === 'squall') { WX.cur = null; WX.set((latest && latest.wx) || WX.pref()); } evFx = on ? k : null;
+  if (!on) return; if (k === 'fog') { scene.fog.near = 6; scene.fog.far = 34; water.material.uniforms.uFog.value.copy(scene.fog.color); }
+  if (k === 'squall') { WX.makeRain(); WX.rain.visible = true; WX.cur = 'storm'; water.material.uniforms.uAmp.value = 1.7; } }
+/* ---------- Turn notifications (phone notification when it is your turn and the app is in the background) ---------- */
+const NOTIF = { asked: false, lastKey: '',
+  plug() { return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications; },
+  async ask() { const L = this.plug(); if (!L || this.asked) return; this.asked = true; try { const s = await L.checkPermissions(); if (s.display !== 'granted') await L.requestPermissions(); } catch (e) {} },
+  async send(title, body, key) { if (key === this.lastKey) return; this.lastKey = key; const L = this.plug(); if (!L || store.get('fr-notif') === 'off') return;
+    try { await L.schedule({ notifications: [{ id: Math.floor(Math.random() * 2e9), title, body, schedule: { at: new Date(Date.now() + 300) } }] }); } catch (e) {} },
+  check(G) { if (mode !== 'online' || !G || G.status !== 'playing') return; this.ask(); const mine = G.turn === me && G.players[me] && G.players[me].alive;
+    if (mine && document.hidden) this.send('Your turn, Captain!', 'Round ' + G.round + ': the fleet awaits your orders.', G.gid + ':' + G.seq);
+    if (mine && !document.hidden && this.lastTurnKey !== G.gid + ':' + G.round) { this.lastTurnKey = G.gid + ':' + G.round; buzz([80, 60, 80]); } },
+};
+function receive(G) { if (!G) return; REPLAY.rec(G); NOTIF.check(G); { const e = G.event, act = e && G.status === 'playing' && G.round <= e.until && (e.k === 'fog' || e.k === 'squall'); if (!act && evFx) applyEventFx(null, false); else if (act && evFx !== e.k) applyEventFx(e.k, true); } if (G.wx) WX.set(G.wx); latest = G; queue.push(G); pump(); }
 async function pump() {
   if (busy) return; busy = true;
   try {
@@ -887,7 +912,7 @@ async function pump() {
   } catch (e) { console.error(e); }
   busy = false; afterPump();
 }
-function toast(msg, big, ms = 2200) { const d = document.createElement('div'); d.className = 't' + (big ? ' big' : ''); d.textContent = msg; if (big && big !== true) d.style.color = big;
+function toast(msg, big, ms = 2200) { const d = document.createElement('div'); d.className = 't' + (big && (big === true || String(msg).length <= 26) ? ' big' : ''); d.textContent = msg; if (big && big !== true) { d.style.color = big; if (String(msg).length > 26) d.style.borderColor = big; }
   $('#toast').appendChild(d); setTimeout(() => d.remove(), ms); while ($('#toast').children.length > 3) $('#toast').firstChild.remove(); }
 
 /* ---------- Cinematics ---------- */
@@ -1015,6 +1040,14 @@ async function playEvents(evs, G, prev) {
       const sub = final ? G.players[ev.p].name + "'s last ship. Fleet destroyed!" : 'Sunk by ' + (ev.by === me ? 'you' : G.players[ev.by].name) + '. Crew abandoning ship';
       await cinematic(ctr, final ? 5600 : 4300, final, title, sub, FR.COLORS[ev.p]); }
     else if (ev.t === 'elim') { toast(ev.p === me ? 'Your fleet is destroyed' : nm(ev.p) + "'s fleet is destroyed", FR.COLORS[ev.p], 3000); SFX.boom(1.4); shake = 0.6; await wait(1200); }
+    else if (ev.t === 'offer') { toast(nm(ev.from) + ' offers ' + (ev.to === me ? 'you' : nm(ev.to)) + ' a truce', '#8fd3e8', 2400); SFX.radio(); }
+    else if (ev.t === 'pact') { toast(nm(ev.a) + ' and ' + nm(ev.b) + ' signed a truce', '#8fd3e8', 2600); SFX.notes([523, 659], 'triangle', 0.1, 0.12); }
+    else if (ev.t === 'decline') { toast(nm(ev.to) + ' refused the truce', '#cfd8e3', 2000); }
+    else if (ev.t === 'betray') { toast('BETRAYAL! ' + nm(ev.by) + ' broke the truce with ' + (ev.p === me ? 'you' : nm(ev.p)), '#ff5a3d', 3200); SFX.boom(0.6); buzz([100, 60, 100]); }
+    else if (ev.t === 'pactend') { toast('Only allies remain: all truces are off!', '#ff8a3d', 3000); }
+    else if (ev.t === 'event') { const E = { fog: ['Fog bank rolls in', 'Radar and drones are blind for 2 rounds'], squall: ['Squall!', 'Rough seas: shells may drift one square for 2 rounds'], whirlpool: ['Whirlpool!', 'The current exposes one ship square of every fleet'], supply: ['Supply drop', 'Every fleet gets +2 energy'] }[ev.k] || ['Sea event', ''];
+      SFX.notes([330, 262, 196], 'sawtooth', 0.1, 0.14); toast(E[0], '#8fd3e8', 2600); setTimeout(() => toast(E[1], '#cfd8e3', 3200), 600); applyEventFx(ev.k, true); await wait(900); }
+    else if (ev.t === 'drift') { toast('Squall: the shell drifts off target', '#8fd3e8', 1600); }
     else if (ev.t === 'crate') { renderCrates({ crates: [...((prev && prev.crates) || []), [ev.x, ev.y]] }); toast('Salvage crate spotted in ' + nm(ev.p) + "'s waters: shoot it for +3 energy", '#ffc53d', 2600); SFX.notes([523, 659, 784], 'triangle', 0.07, 0.12); await wait(500); }
     else if (ev.t === 'salvage') { toast((ev.by === me ? 'You' : nm(ev.by)) + ' salvaged a crate: +3 energy', '#ffc53d', 2200); SFX.notes([784, 988, 1175], 'triangle', 0.08, 0.1); crateG.children.slice().forEach((g) => { const b = g.userData.base, c = cell(ev.x, ev.y); if (Math.abs(b.x - c.x) < 0.1 && Math.abs(b.z - c.z) < 0.1) crateG.remove(g); }); crateSig = ''; await wait(400); }
     else if (ev.t === 'bounty') { toast('Bounty on ' + nm(ev.p) + '! Sink their ships for +3 energy and 75 gold', '#ff8a3d', 3200); SFX.notes([392, 330, 262], 'sawtooth', 0.08, 0.16); await wait(600); }
@@ -1069,6 +1102,7 @@ Object.assign(HINT, { 'p:seahawk': 'Tap the centre of a 5×5 sweep', 'p:dauntles
 function renderHUD(G) {
   if (!G) return;
   const myTurn = myTurnNow(G); const P = G.players[G.turn];
+  { const off = myTurn && (G.offers || []).find((f) => f.to === me); $('#truceBar').classList.toggle('hide', !off || REPLAY.on); if (off) { $('#tbTxt').textContent = G.players[off.from].name + ' offers a truce'; $('#tbYes').onclick = () => diplo('accept', off.from); $('#tbNo').onclick = () => diplo('decline', off.from); } }
   if (TUT.active && G.status === 'playing') { if (myTurn) { const e = (G.players[me] || {}).energy || 0; if (TUT.seen.has('turn') && e >= 3 && (G.players[me].kit || []).length) TUT.on('energy'); TUT.on('turn'); } if (G.round >= 4) TUT.on('radio'); }
   $('#bTitle').textContent = G.status === 'over' ? (iWon(G) ? 'Victory' : G.teams ? 'Defeat' : G.players[G.winner].name + ' wins') : myTurn ? 'Your turn' : P.name + ' is aiming';
   $('#bTitle').style.color = G.status === 'over' ? FR.COLORS[G.winner] : FR.COLORS[G.turn];
@@ -1078,7 +1112,7 @@ function renderHUD(G) {
     if (!p.bot) { const ins = document.createElement('span'); ins.innerHTML = META.insignia(p.rank | 0, 18); ins.style.display = 'flex'; c.appendChild(ins); }
     if (CB.on()) { const sy = document.createElement('span'); sy.textContent = CB.sym[i]; sy.style.color = FR.COLORS[i]; sy.style.fontSize = '16px'; c.appendChild(sy); } const n = document.createElement('span'); n.textContent = p.name + (i === me ? ' (you)' : ''); c.appendChild(n);
     const pips = document.createElement('span'); pips.className = 'pips'; p.fleet.forEach((s, j) => { const e = document.createElement('i'); if (G.sunk.some((q) => q.p === i && q.i === j)) e.className = 'x'; pips.appendChild(e); }); c.appendChild(pips);
-    const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); if (G.teams && i !== me && G.teams[i] === G.teams[me]) { const al = document.createElement('span'); al.className = 'bty'; al.style.background = '#3d6b2a'; al.textContent = 'ALLY'; c.appendChild(al); } if (G.bounty === i) { const bt = document.createElement('span'); bt.className = 'bty'; bt.textContent = 'BOUNTY'; c.appendChild(bt); } c.style.cursor = 'pointer'; c.onclick = () => PCARD.open({ id: p.id || (p.bot ? 'bot' + i : 'you'), name: p.name, bot: p.bot, lvl: p.lvl, rank: p.rank }); chips.appendChild(c); });
+    const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); if (G.teams && i !== me && G.teams[i] === G.teams[me]) { const al = document.createElement('span'); al.className = 'bty'; al.style.background = '#3d6b2a'; al.textContent = 'ALLY'; c.appendChild(al); } if (G.pacts && i !== me && FR.allied(G, me, i)) { const tr = document.createElement('span'); tr.className = 'bty'; tr.style.background = '#2c5f8a'; tr.textContent = 'TRUCE'; c.appendChild(tr); } if (G.bounty === i) { const bt = document.createElement('span'); bt.className = 'bty'; bt.textContent = 'BOUNTY'; c.appendChild(bt); } c.style.cursor = 'pointer'; c.onclick = () => PCARD.open({ id: p.id || (p.bot ? 'bot' + i : 'you'), name: p.name, bot: p.bot, lvl: p.lvl, rank: p.rank }); chips.appendChild(c); });
   const Me = G.players[me]; const wl = $('#wlist'); wl.textContent = '';
   if (Me) {
     if (myTurn && (!FR.hasReq(Me, UI.weapon) || (isPlane(UI.weapon) ? !(Me.air || []).some((a) => 'p:' + a.id === UI.weapon && !a.ready) : FR.costOf(Me, UI.weapon) > Me.energy))) UI.weapon = 'fire';
@@ -1118,7 +1152,7 @@ function onTap(cx, cy) {
   if (UI.aim && UI.aim[0] === x && UI.aim[1] === y && winfo(UI.weapon).ends && !winfo(UI.weapon).dirs) { fireNow(); return; }
   UI.aim = c; SFX.click(); showAim(); renderHUD(G);
 }
-function fireNow() {
+function fireNow() { if (REPLAY.on) return;
   const G = latest; if (!UI.aim || !G || busy) return; SFX.init();
   const a = isPlane(UI.weapon) ? { type: 'sortie', plane: UI.weapon.slice(2), by: me, x: UI.aim[0], y: UI.aim[1], dir: UI.dir } : { type: UI.weapon, by: me, x: UI.aim[0], y: UI.aim[1], dir: UI.dir };
   const r = FR.act(G, a); if (!r.ok) { toast(r.err); return; }
@@ -1126,6 +1160,8 @@ function fireNow() {
   commit(r.G);
 }
 function commit(G) { receive(G); if (mode === 'online') NET.push(G); }
+function diplo(type, o) { const G = latest; if (!G || busy || REPLAY.on) return; if (G.turn !== me) { toast('Wait for your turn'); return; }
+  const a = { type, by: me }; if (type === 'accept' || type === 'decline') a.from = o; else a.to = o; const r = FR.act(G, a); if (!r.ok) { toast(r.err); return; } SFX.click(); commit(r.G); $('#pcard').classList.add('hide'); }
 $('#btnFire').addEventListener('click', fireNow);
 $('#vRot').addEventListener('click', () => { const ds = winfo(UI.weapon).dirs || ['h']; UI.dir = ds[(ds.indexOf(UI.dir) + 1) % ds.length]; showAim(); SFX.click();
   if (UI.aim && latest) { const e = FR.check(latest, me, UI.weapon, UI.aim[0], UI.aim[1], UI.dir); if (e) toast(e); } });
@@ -1247,7 +1283,7 @@ const PROF = {
   },
   save() { const p = this.p; p.rank = META.rankOf(p.xp); store.set('fr-profile', JSON.stringify(p));
     if (BK.db && BK.uid) BK.db.doc('profiles/' + BK.uid).set(JSON.parse(JSON.stringify(p))).catch(() => {}); renderMe(); },
-  seatInfo(n = 4, pu = 3) { const p = this.p; return { name: p.name, rank: META.rankOf(p.xp), skin: p.skin, flag: p.flag || '', mk: META.mkOf(p), ...META.seatGear(p, n, pu) }; },
+  seatInfo(n = 4, pu = 3) { const p = this.p; return { doctrine: p.doctrine || '', name: p.name, rank: META.rankOf(p.xp), skin: p.skin, flag: p.flag || '', mk: META.mkOf(p), ...META.seatGear(p, n, pu) }; },
 };
 function renderMe() {
   const p = PROF.p, r = META.rankOf(p.xp), R = META.RANKS, nx = R[r + 1];
@@ -1397,9 +1433,10 @@ async function renderHangar() {
       body.appendChild(item({ title: c.n, sub: c.d + ' · ' + rw + ' · +60 merit', prog: c.cur / c.goal, tag: c.done ? 'complete' : c.cur + '/' + c.goal, ok: c.done, left: c.reward.skin ? swatch(c.reward.skin) : null })); });
   } else if (htab === 'board') {
     if (!BK.db) { body.appendChild(el('p', 'note', 'The leaderboard needs online play.')); return; }
-    const sw = el('div', 'seg'); [['all', 'All-time'], ['cup', 'Weekend Cup'], ['clans', 'Clans']].forEach(([k, t]) => { const b = el('button', CUP.view === k ? 'on' : '', t); b.onclick = () => { CUP.view = k; renderHangar(); }; sw.appendChild(b); }); body.appendChild(sw);
+    const sw = el('div', 'seg'); [['all', 'All-time'], ['season', 'Season'], ['cup', 'Cup'], ['clans', 'Clans']].forEach(([k, t]) => { const b = el('button', CUP.view === k ? 'on' : '', t); b.onclick = () => { CUP.view = k; renderHangar(); }; sw.appendChild(b); }); body.appendChild(sw);
     if (CUP.view === 'cup') { await CUP.renderBoard(body); return; }
     if (CUP.view === 'clans') { await CLAN.board(body); return; }
+    if (CUP.view === 'season') { await SEASON.board(body); return; }
     body.appendChild(el('p', 'note', 'Loading the top captains…'));
     try { const q = await BK.db.collection('profiles').orderBy('xp', 'desc').limit(25).get(); if (htab !== 'board' || CUP.view !== 'all') return; body.textContent = ''; body.appendChild(sw);
       q.docs.forEach((d, i) => { const v = d.data(); const x = el('span'); x.innerHTML = META.insignia(META.rankOf(+v.xp || 0), 34);
@@ -1411,6 +1448,32 @@ async function renderHangar() {
 $$('#htabs button').forEach((b) => b.addEventListener('click', () => { htab = b.dataset.t; SFX.click(); renderHangar(); }));
 $('#btnHangarClose').addEventListener('click', () => $('#hangar').classList.add('hide'));
 $('#meCard').addEventListener('click', () => { audioOn(); openHangar('record'); });
+
+/* ======================= SEASONS / RANKED LADDER ======================= */
+const SEASON = {
+  TIERS: [['Bronze', 0, '#b07a48'], ['Silver', 100, '#c9d1d9'], ['Gold', 250, '#e0b04a'], ['Platinum', 450, '#8fd3e8'], ['Admiralty', 700, '#ff7a4a']],
+  PRIZE: [100, 300, 600, 1000, 1600],
+  id(d = new Date()) { return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0'); },
+  field(id) { return 'rp_' + (id || this.id()); },
+  rp() { return PROF.p[this.field()] | 0; },
+  tier(rp) { let t = 0; this.TIERS.forEach((x, i) => { if (rp >= x[1]) t = i; }); return t; },
+  name(d = new Date()) { return d.toLocaleString('en', { month: 'long' }) + ' season'; },
+  daysLeft() { const d = new Date(), e = new Date(d.getFullYear(), d.getMonth() + 1, 1); return Math.ceil((e - d) / 86400000); },
+  award(G) { if (mode !== 'online' || !G || !G.players[me] || G.players.filter((p) => !p.bot).length < 2) return; const P = G.players[me], won = iWon(G);
+    const delta = won ? 25 + 5 * (P.st.kills | 0) : -Math.max(0, 10 - 2 * (P.st.sinks | 0)); const f = this.field(), before = this.rp(), after = Math.max(0, before + delta);
+    PROF.p[f] = after; PROF.save(); const t0 = this.tier(before), t1 = this.tier(after);
+    setTimeout(() => toast('Ranked: ' + (delta >= 0 ? '+' : '') + (after - before) + ' RP (' + after + ')' + (t1 > t0 ? ' · Promoted to ' + this.TIERS[t1][0] + '!' : t1 < t0 ? ' · Dropped to ' + this.TIERS[t1][0] : ''), t1 > t0 ? '#ffc53d' : '#cfd8e3', 3500), 3200); },
+  async claim() { if (BK.kind !== 'firebase') return; const p = PROF.p, d = new Date(); d.setDate(0); const id = this.id(d), f = this.field(id); p.seasonClaimed = Array.isArray(p.seasonClaimed) ? p.seasonClaimed : [];
+    if (!(p[f] > 0) || p.seasonClaimed.includes(id)) return; const t = this.tier(p[f]), g = this.PRIZE[t]; p.seasonClaimed.push(id); p.gold = (p.gold | 0) + g; PROF.save();
+    toast('Last season you reached ' + this.TIERS[t][0] + ': +' + g + ' gold', '#ffc53d', 5000); },
+  async board(body) { const rp = this.rp(), t = this.tier(rp), nx = this.TIERS[t + 1];
+    body.appendChild(el('p', 'note', this.name() + ' · ' + this.daysLeft() + ' days left. You: ' + this.TIERS[t][0] + ', ' + rp + ' RP' + (nx ? ' (' + (nx[1] - rp) + ' to ' + nx[0] + ')' : '') + '. Online battles only: wins +25 (+5 per knockout), losses up to -10. Season prizes: Bronze 100 to Admiralty 1600 gold.'));
+    try { const f = this.field(), q = await BK.db.collection('profiles').orderBy(f, 'desc').limit(25).get(); if (htab !== 'board' || CUP.view !== 'season') return;
+      if (!q.docs.length) body.appendChild(el('p', 'note', 'No ranked battles yet this season.'));
+      q.docs.forEach((d, i) => { const v = d.data(), r = v[f] | 0, tt = this.TIERS[this.tier(r)]; const sw = el('span'); sw.style.cssText = 'width:14px;height:14px;border-radius:3px;flex:none;background:' + tt[2];
+        body.appendChild(item({ title: (i + 1) + '. ' + String(v.name || 'Captain').slice(0, 14) + (d.id === BK.uid ? ' (you)' : ''), sub: tt[0] + ' · ' + r + ' RP', left: sw, on: d.id === BK.uid })); });
+    } catch (e) { body.appendChild(el('p', 'note', 'Could not load the season ladder right now.')); } },
+};
 
 /* ======================= CLANS ======================= */
 const CLAN = {
@@ -1470,6 +1533,10 @@ const CUP = { view: 'all',
 };
 
 /* ======================= RADIO (messages) ======================= */
+const EMOTES = ['👍', '😂', '😡', '🔥', '💀', '🎯', '🫡', '🏴‍☠️'];
+function showEmote(seat, e) { if (!EMOTES.includes(e)) return; const d = document.createElement('div'); d.className = 'emote'; d.textContent = e;
+  const chip = $$('#chips .chip')[seat]; const r = chip ? chip.getBoundingClientRect() : { left: innerWidth / 2 - 20, top: innerHeight / 3, width: 40 };
+  d.style.left = (r.left + r.width / 2 - 28) + 'px'; d.style.top = (r.top + 30) + 'px'; document.body.appendChild(d); SFX.notes([880], 'sine', 0.05, 0.06); setTimeout(() => d.remove(), 2200); }
 const QUICK = ['Fire in the hole!', 'Nice shot', 'You are next', 'Truce?', 'Never!', 'Good game', 'Help!', 'Missed me!'];
 const CHAT = {
   list: [], seen: new Set(), unread: 0, open: false, primed: false,
@@ -1477,7 +1544,8 @@ const CHAT = {
   badge() { $('#unread').textContent = this.unread; $('#unread').classList.toggle('hide', !this.unread); },
   visible(m) { return m.to === 'all' || m.to === myId() || m.from === myId(); },
   add(m, announce) { if (this.seen.has(m.id)) return; this.seen.add(m.id); if (!this.visible(m)) return;
-    if (m.from !== myId() && !String(m.from).startsWith('bot')) { if (SAFE.hidden(m.from)) return; if (m.voice && !PC.voice()) return; if (!m.voice && PC.quickOnly() && !QUICK.includes(m.text)) m = { ...m, text: '(message hidden by parent controls)', hidden: true }; } this.list.push(m); this.list.sort((a, b) => a.at - b.at); if (this.list.length > 60) this.list.shift();
+    if (m.from !== myId() && !String(m.from).startsWith('bot')) { if (SAFE.hidden(m.from)) return; if (m.voice && !PC.voice()) return; if (!m.voice && PC.quickOnly() && !QUICK.includes(m.text) && !String(m.text).startsWith(':e:')) m = { ...m, text: '(message hidden by parent controls)', hidden: true }; } this.list.push(m); this.list.sort((a, b) => a.at - b.at); if (this.list.length > 60) this.list.shift();
+    if (String(m.text).startsWith(':e:')) { showEmote(m.seat, m.text.slice(3)); this.render(); return; }
     if (announce && m.from !== myId()) { const pv = m.to !== 'all'; if (!this.open) { this.unread++; this.badge(); }
       if (m.voice) { toast((pv ? 'Private radio from ' : 'Radio: ') + m.name, pv ? '#ffd23f' : '#45e08a', 2500); RADIOFX.enqueue(m); }
       else { SFX.radio(); toast((pv ? 'Private from ' : '') + m.name + ': ' + m.text, pv ? '#ffd23f' : false, 3500);
@@ -1488,14 +1556,14 @@ const CHAT = {
     this.list.forEach((m) => { const d = el('div', 'm' + (m.to !== 'all' ? ' pv' : ' bc')); d.style.setProperty('--c', FR.COLORS[m.seat] || '#888');
       const who = el('b', null, m.name); d.appendChild(who);
       if (m.voice) { d.appendChild(document.createTextNode(': voice message, ' + Math.round(m.dur || 1) + 's ')); const pb = el('button', 'vplay', 'Play'); pb.onclick = () => { audioOn(); RADIOFX.enqueue(m, true); }; d.appendChild(pb); }
-      else d.appendChild(document.createTextNode(': ' + m.text));
+      else d.appendChild(document.createTextNode(': ' + (String(m.text).startsWith(':e:') ? m.text.slice(3) : m.text)));
       d.appendChild(el('small', null, m.to === 'all' ? 'Broadcast' : m.from === myId() ? 'Private to ' + nameOf(m.to) : 'Private to you')); box.appendChild(d); });
     box.scrollTop = box.scrollHeight; },
   targets() { const sel = $('#chatTo'); const cur = sel.value; sel.textContent = ''; const o = el('option', null, 'Everyone (broadcast)'); o.value = 'all'; sel.appendChild(o);
     const G = latest; const ps = G ? G.players : mode === 'online' ? NET.roster : [];
     ps.forEach((p, i) => { if (i === me) return; const id = p.bot ? 'bot' + i : p.id; if (mode === 'online' && p.bot) return; const op = el('option', null, 'Private: ' + p.name); op.value = id; sel.appendChild(op); });
     if ([...sel.options].some((x) => x.value === cur)) sel.value = cur; },
-  send(text) { text = String(text || '').trim().slice(0, 120); if (!text) return; if (PC.quickOnly() && !QUICK.includes(text)) { toast('Only quick phrases are allowed'); return; } const to = $('#chatTo').value || 'all'; SFX.radio();
+  send(text) { text = String(text || '').trim().slice(0, 120); if (!text) return; if (PC.quickOnly() && !QUICK.includes(text) && !text.startsWith(':e:')) { toast('Only quick phrases are allowed'); return; } const to = $('#chatTo').value || 'all'; SFX.radio();
     if (mode === 'online') NET.send(to, text);
     else { this.add({ id: 'l' + Math.random(), from: myId(), name: PROF.p.name, seat: me, to, text, at: Date.now() }, false);
       const G = latest; if (!G) return; const targets = to === 'all' ? G.players.map((p, i) => i).filter((i) => i !== me && G.players[i].bot && G.players[i].alive) : [+to.replace('bot', '')];
@@ -1579,6 +1647,7 @@ $$('.ptt').forEach(bindPTT);
 const myId = () => (mode === 'online' ? BK.uid : 'you');
 function nameOf(id) { const G = latest; const ps = G ? G.players : NET.roster; const i = ps.findIndex((p, j) => p.id === id || 'bot' + j === id); return i >= 0 ? ps[i].name : 'someone'; }
 QUICK.forEach((q) => { const b = el('button', null, q); b.onclick = () => CHAT.send(q); $('#quick').appendChild(b); });
+EMOTES.forEach((e) => { const b = el('button', 'emo', e); b.onclick = () => CHAT.send(':e:' + e); $('#emotes').appendChild(b); });
 $('#btnChat').addEventListener('click', () => { audioOn(); CHAT.open = !CHAT.open; $('#chat').classList.toggle('hide', !CHAT.open); if (CHAT.open) { CHAT.unread = 0; CHAT.badge(); CHAT.targets(); CHAT.render(); } });
 $('#chatClose').addEventListener('click', () => { CHAT.open = false; $('#chat').classList.add('hide'); });
 $('#chatSend').addEventListener('click', () => CHAT.send($('#chatIn').value));
@@ -1597,6 +1666,8 @@ function renderPrep() {
   const p = PROF.p, { n, pu, q } = prepCtx, st = prepState();
   $('#prepRules').textContent = n + ' ships · max ' + st.cap + ' hull points · ' + pu + ' power-up' + (pu > 1 ? 's' : '') + ' · ' + q + '×' + q + ' sea';
   $('#hp').textContent = st.hp + ' / ' + st.cap + ' hull points'; $('#hp').style.color = st.hp > st.cap ? '#ff8a7a' : '#45e08a';
+  const dd = $('#prepDoc'); if (dd) { dd.textContent = ''; [['', 'None', 'No fleet class bonus.'], ...Object.entries(FR.DOCTRINES).map(([k, v]) => [k, v.n, v.d])].forEach(([k, nme, d]) => {
+    const b = item({ title: nme, sub: d, tag: (p.doctrine || '') === k ? 'chosen' : '', ok: (p.doctrine || '') === k, on: (p.doctrine || '') === k, onClick: () => { p.doctrine = k; SFX.click(); PROF.save(); renderPrep(); } }); dd.appendChild(b); }); }
   const fl = $('#prepFleet'); fl.textContent = '';
   const owned = Object.keys(FR.HULLS).filter((sid) => p.ships[sid]).sort((a, b) => FR.CLS.indexOf(FR.HULLS[a].cls) - FR.CLS.indexOf(FR.HULLS[b].cls) || FR.HULLS[a].price - FR.HULLS[b].price);
   st.comp.forEach((sid, i) => { const row = el('div', 'it'); const h = FR.HULLS[sid], C = FR.CLASSES[h.cls];
@@ -1678,7 +1749,7 @@ function botGear(lvl, n = 4, pu = 3) {
   const lo = want.filter((w) => { const r = FR.reqFor(w); return !r || r.some((c) => classes.has(c)); }).slice(0, pu);
   return { ships, mods, kit: lo.filter((w) => !w.startsWith('p:')), air: lo.filter((w) => w.startsWith('p:')).map((w) => ({ id: w.slice(2), lvl: lvl === 2 ? 2 : 1 })) };
 }
-function botPlayer(i, name, lvl, n = 4, pu = 3) { return { id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), rank: 0, ...botGear(lvl, n, pu) }; }
+function botPlayer(i, name, lvl, n = 4, pu = 3) { return { doctrine: lvl ? ['striker', 'ironclad', 'recon', 'raider'][Math.floor(Math.random() * 4)] : '', id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), rank: 0, ...botGear(lvl, n, pu) }; }
 
 function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] : null; if (CM) TUT.active = false; else if (tut !== true) { if (!PROF.p.tutDone && !((PROF.p.stats || {}).games > 0)) { TUT.active = true; TUT.seen = new Set(); } else TUT.active = false; }
   if (PC.timeUp()) { toast('Daily play time is used up. See you tomorrow, Captain!', '#ffd23f', 4000); return; }
@@ -1698,20 +1769,21 @@ function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] :
 }
 $('#btnBots').addEventListener('click', startLocal);
 $('#btnMenu').addEventListener('click', () => leaveGame());
-function leaveGame() { WX.set(WX.pref()); if (mode === 'online') NET.leave(); resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
+function leaveGame() { if (evFx) applyEventFx(null, false); WX.set(WX.pref()); if (mode === 'online') NET.leave(); resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
   Object.assign(camGoal, { tx: 0, tz: 0, r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); }
 $('#btnHome').addEventListener('click', leaveGame);
+$('#btnReplay').addEventListener('click', () => REPLAY.start()); $('#rpStop').addEventListener('click', () => REPLAY.stop()); $('#rpFast').addEventListener('click', () => { REPLAY.fast = !REPLAY.fast; $('#rpFast').textContent = REPLAY.fast ? 'Normal speed' : 'Fast ×3'; });
 $('#btnView').addEventListener('click', () => { show(null); viewAll(); });
 $('#btnAgain').addEventListener('click', () => { if (mode === 'local' && latest && latest.camp != null) { const c = latest.camp, nx = latest.winner === me && c + 1 < CAMP.length && c + 1 <= campDone() ? c + 1 : c; startLocal({ camp: nx }); } else if (mode === 'local') startLocal(); else if (mode === 'online' && NET.isHost) NET.rematch(); else leaveGame(); });
 
 const iWon = (G) => G.winner === me || !!(G.teams && G.winTeam != null && G.teams[me] === G.winTeam);
-function finishGame(G) { if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
+function finishGame(G) { if (REPLAY.on) return; if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
     if (first) p.camp = G.camp + 1; p.gold = (p.gold | 0) + (first ? m.gold : Math.round(m.gold / 4));
     if (first && m.skin && !p.unlocked.skins.includes(m.skin)) { p.unlocked.skins.push(m.skin); setTimeout(() => toast('Campaign complete! Admiralty ensign camo unlocked', '#ffc53d', 5000), 3500); }
     PROF.save(); setTimeout(() => toast('Mission cleared: +' + (first ? m.gold : Math.round(m.gold / 4)) + ' gold', '#ffc53d', 3500), 1500); } if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
   const P = G.players[me]; let rep = null;
   if (P && !P.bot) { const mult = mode === 'local' ? [0.7, 1, 1.3][G.diff == null ? 1 : G.diff] : 1;
-    const r = META.recordGame(PROF.p, G, me, mode === 'online', mult); if (!r.dup) { PROF.p = r.p; PROF.save(); rep = r; CUP.award(G, r); } }
+    const r = META.recordGame(PROF.p, G, me, mode === 'online', mult); if (!r.dup) { PROF.p = r.p; PROF.save(); rep = r; CUP.award(G, r); SEASON.award(G); } }
   showOver(G, rep);
 }
 function showOver(G, rep) {
@@ -1848,7 +1920,7 @@ const NET = {
       const humans = d.roster.filter((p) => !p.bot); const seats = Object.fromEntries(this.seatDocs.map((s) => [s.id, s]));
       const n = d.n || 4, pu = d.pu || 3; const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready && FR.validFleet(s.fleet, d.roster.indexOf(p), FR.lensOf(FR.cleanComp(s.ships, n))); });
       if (allReady && !this.started) { this.started = true;
-        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu, rocks: d.rocks || [], teams: store.get('fr-teams') === 'on' && d.roster.length === 4 }); G.wx = WX.pref();
+        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, doctrine: seats[p.id].doctrine || '', flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu, rocks: d.rocks || [], teams: store.get('fr-teams') === 'on' && d.roster.length === 4 }); G.wx = WX.pref();
         await this.write({ status: 'playing', G }); }
     }
   },
@@ -1937,7 +2009,7 @@ const FRIENDS = {
       const fresh = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => Date.now() - v.at < 15 * 60000 && !this.dismissed.has(v.id) && !SAFE.isBlocked(v.from) && (PC.s.inv !== 'friends' || PROF.p.friends.some((f) => f.id === v.from))).sort((a, b) => b.at - a.at)[0];
       if (!fresh) { $('#invite').classList.add('hide'); return; }
       this.cur = fresh; $('#invT').textContent = String(fresh.fromName || 'A friend').slice(0, 14) + ' invites you to battle'; $('#invS').textContent = 'Game code ' + String(fresh.code).slice(0, 5);
-      $('#invite').classList.toggle('hide', mode !== 'home'); if (fresh.id !== this.lastTold) { this.lastTold = fresh.id; SFX.radio(); toast(String(fresh.fromName || 'A friend').slice(0, 14) + ' invites you to battle', '#45e08a', 4000); buzz([80, 60, 80]); } }, () => {}); },
+      $('#invite').classList.toggle('hide', mode !== 'home'); if (fresh.id !== this.lastTold) { this.lastTold = fresh.id; if (document.hidden) NOTIF.send('Battle invite', String(fresh.fromName || 'A friend').slice(0, 14) + ' invites you to battle', 'inv' + fresh.id); SFX.radio(); toast(String(fresh.fromName || 'A friend').slice(0, 14) + ' invites you to battle', '#45e08a', 4000); buzz([80, 60, 80]); } }, () => {}); },
   dismiss() { if (!this.cur) return; this.dismissed.add(this.cur.id); store.set('fr-inv-x', JSON.stringify([...this.dismissed].slice(-50))); $('#invite').classList.add('hide'); },
 };
 $('#btnInvFr').addEventListener('click', () => { show('friends'); FRIENDS.render(); });
@@ -2016,6 +2088,9 @@ const PCARD = {
   },
   acts() { const o = this.cur, a = $('#pcActs'); a.textContent = ''; const human = !o.bot && o.id !== myId() && o.id !== BK.uid && BK.kind === 'firebase';
     const btn = (t, f, cls) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), t); b.onclick = f; a.appendChild(b); };
+    const G = latest; if (G && G.status === 'playing' && !G.teams && mode !== 'replay') { const seat = G.players.findIndex((q, i) => (q.id || (q.bot ? 'bot' + i : 'you')) === o.id);
+      if (seat >= 0 && seat !== me && G.players[seat].alive && G.players[me] && G.players[me].alive) {
+        if (FR.allied(G, me, seat)) btn('Break truce (+2 energy)', () => diplo('betray', seat), 'alt'); else if (G.players.filter((q) => q.alive).length >= 3) btn('Offer truce', () => diplo('offer', seat)); } }
     if (!human) return;
     if (!SAFE.isBlocked(o.id) && !PROF.p.friends.some((f) => f.id === o.id)) btn('Add friend', () => { FRIENDS.addId(o.id, o.name); this.acts(); });
     btn(SAFE.muted.has(o.id) ? 'Unmute' : 'Mute', () => { if (SAFE.muted.has(o.id)) SAFE.muted.delete(o.id); else SAFE.muted.add(o.id); toast(SAFE.muted.has(o.id) ? 'Muted for this session' : 'Unmuted'); this.acts(); });
@@ -2163,7 +2238,7 @@ setZones(null, [{}, {}, {}, {}]);
 Object.assign(camGoal, { r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); Object.assign(camS, camGoal);
 renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
-(async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); setInterval(() => CUP.note(), 600000); })();
+(async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); SEASON.claim(); setInterval(() => CUP.note(), 600000); })();
 if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
 window.__fr = { get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }

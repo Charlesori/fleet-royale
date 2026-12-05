@@ -83,6 +83,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   </div>
 </div>
 <div id="toast"></div>
+<div id="truceBar" class="hide"><span id="tbTxt"></span><button class="buy" id="tbYes">Accept</button><button class="vb" id="tbNo">Decline</button></div>
+<div id="replayBar" class="hide"><span id="rpInfo">Replay</span><button class="vb" id="rpFast">Fast ×3</button><button class="vb" id="rpStop">Exit replay</button></div>
 <div id="pcard" class="hide"><div class="pc-in">
   <div class="pc-head"><span id="pcIns"></span><span><b id="pcName"></b><small id="pcRank"></small></span><button class="vb" id="pcX">Close</button></div>
   <div id="pcStats" class="pc-grid"></div>
@@ -250,6 +252,9 @@ details ul{padding-left:18px;margin:8px 0}
     <h3 class="slothead">Power-ups · <span id="puc"></span></h3>
     <p class="note">Each power-up works only while the ship that carries it is afloat.</p>
     <div id="prepPU" class="ilist"></div>
+    <h3 class="slothead">Fleet class</h3>
+    <p class="note">Pick one doctrine for this battle. Each gives a small bonus.</p>
+    <div id="prepDoc" class="ilist"></div>
     <p class="err" id="prepErr"></p>
     <div class="row"><button class="btn" id="prepBack">Back</button><button class="btn pri" id="prepGo">Deploy fleet</button></div>
   </div>
@@ -304,6 +309,7 @@ details ul{padding-left:18px;margin:8px 0}
     <div class="stats" id="oStats"></div>
     <div id="merit" class="merit"></div>
     <div class="row"><button class="btn" id="btnView">View sea</button><button class="btn pri" id="btnAgain">Play again</button></div>
+    <button class="btn" id="btnReplay">Watch replay</button>
     <button class="btn" id="btnHome">Main menu</button>
   </div>
 </section>
@@ -343,6 +349,7 @@ select{font:600 16px Rajdhani,sans-serif;height:44px;border-radius:10px;border:1
 <section id="chat" class="hide" aria-label="Radio">
   <header><b>Radio</b><button class="vb" id="chatClose">Close</button></header>
   <div id="msgs"></div>
+  <div class="emotes" id="emotes"></div>
   <div class="quick" id="quick"></div>
   <div class="row"><select id="chatTo" aria-label="Send to"></select></div>
   <button class="btn pri ptt bigptt">Hold to talk</button>
@@ -389,6 +396,11 @@ html,body{background:#0f120e}
 .it.on{border-color:#d9a03a}
 input,select{border-radius:6px;background:#161913;border:1px solid #474a3e}
 .badge{background:#c8361c}
+@keyframes emo{0%{opacity:0;transform:translateY(10px) scale(.6)}15%{opacity:1;transform:translateY(0) scale(1.15)}80%{opacity:1;transform:translateY(-40px) scale(1)}100%{opacity:0;transform:translateY(-70px) scale(.9)}}
+.emote{position:fixed;z-index:16;font-size:52px;pointer-events:none;animation:emo 2.2s ease-out forwards;filter:drop-shadow(0 4px 8px #000a)}
+.emotes{display:flex;gap:6px;flex-wrap:wrap}.emotes .emo{flex:1 1 10%;height:44px;font-size:24px;border-radius:6px;border:1px solid #474a3e;background:linear-gradient(#3a3e33,#272a22)}
+#truceBar{position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 250px);display:flex;gap:8px;align-items:center;background:linear-gradient(#1f3346f2,#14202cf2);border:1px solid #8fd3e8;border-radius:6px;padding:8px 10px;white-space:nowrap}#truceBar span{font-size:15px;color:#cfeaf5;padding:0 4px}
+#replayBar{position:fixed;z-index:8;left:50%;transform:translateX(-50%);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 10px);display:flex;gap:8px;align-items:center;background:linear-gradient(#2a2e26f0,#181b15f0);border:1px solid #474a3e;border-radius:6px;padding:8px 10px;white-space:nowrap}#replayBar span{font-size:14px;color:#e0b04a;padding:0 6px}
 .bty{font:400 10px 'Black Ops One',sans-serif;background:#c8361c;color:#fff;border-radius:3px;padding:2px 4px;letter-spacing:.5px}
 .t{border-radius:6px;background:rgba(20,22,17,.92);border:1px solid #474a3e}
 #tut{background:#1d2119f2;border-color:#d9a03a;border-radius:8px}#tut b{color:#e0b04a}
