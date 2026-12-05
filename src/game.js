@@ -285,12 +285,12 @@ const water = new THREE.Mesh((() => { const g = new THREE.PlaneGeometry(200, 200
       float foam=smoothstep(.09*uAmp,.16*uAmp,vW.y);col=mix(col,vec3(.75,.85,.9),foam*.25);
       vec2 b=vW.xz;float inB=step(abs(b.x),uB)*step(abs(b.y),uB);
       if(inB>0.){vec4 zc=b.y<0.?(b.x<0.?uZ0:uZ1):(b.x<0.?uZ2:uZ3);
-        col=mix(col,zc.rgb*.6,zc.a*.13);
+        col=mix(col,zc.rgb*.5,zc.a*.05);
         vec2 d=abs(fract(b+.5)-.5);vec2 fw=fwidth(b);
-        float g=1.-min(smoothstep(0.,fw.x*1.5,d.x-.012),smoothstep(0.,fw.y*1.5,d.y-.012));
-        col+=mix(vec3(.25,.4,.5),zc.rgb,zc.a)*g*(.09+.22*zc.a);
-        vec2 db=min(abs(b),abs(uB-abs(b)));float bd=1.-smoothstep(0.,fw.x*2.,min(db.x,db.y)-.04);
-        col+=vec3(.9,.95,1.)*bd*.35;}
+        float g=1.-min(smoothstep(0.,fw.x*1.2,d.x-.006),smoothstep(0.,fw.y*1.2,d.y-.006));
+        col=mix(col,col*.62+zc.rgb*.03*zc.a,g*.55);
+        vec2 db=min(abs(b),abs(uB-abs(b)));float bd=1.-smoothstep(0.,fw.x*2.,min(db.x,db.y)-.02);
+        col=mix(col,col*.45,bd*.5);}
       float dist=length(vW-uCam);col=mix(col,uFog,smoothstep(40.,110.,dist));
       gl_FragColor=vec4(col,1.);}`,
 }));
@@ -770,7 +770,7 @@ function frameBody() {
   lighthouseLights.forEach((p) => { p.rotation.y = T * 0.8; });
   const pulse = 1 + Math.sin(T * 6) * 0.08; reticles.forEach((r) => { if (r.visible) { r.scale.setScalar(pulse); r.rotation.y = T * 0.8; } });
   clouds.forEach((s) => { s.position.x += s.userData.drift * rdt; if (s.position.x > 160) s.position.x = -160; });
-  updateCrew(dt); WX.tick(rdt);
+  updateCrew(dt); WX.tick(rdt); buoys.children.forEach((g) => { const b = g.userData.base; if (b) { g.position.y = waveH(b.x, b.z, T) - 0.02; g.rotation.z = Math.sin(T * 1.7 + b.x) * 0.12; } }); flags.children.forEach((g, i) => { const f = g.userData.flag; if (f) { f.rotation.y = Math.sin(T * 2.2 + i) * 0.35; f.position.z = Math.sin(T * 2.2 + i) * 0.08; } });
   if (composer) composer.render(); else renderer.render(scene, camera);
 }
 
@@ -789,8 +789,24 @@ const diamondGeo = new THREE.OctahedronGeometry(0.22), diamondMat = new THREE.Me
 const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let islandsFor = -1;
+const buoys = new THREE.Group(); scene.add(buoys); let buoySig = '';
+const BUOYM = { white: new THREE.MeshStandardMaterial({ color: 0xe6e1d3, roughness: 0.7 }), red: new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.6 }), rope: new THREE.MeshStandardMaterial({ color: 0x8a7a55, roughness: 1 }) };
+function buildBuoys(ps) {
+  const sig = B + ':' + ps.map((p) => (p ? 1 : 0)).join(''); if (sig === buoySig) return; buoySig = sig; buoys.clear();
+  const mk = (x, z, col) => { const g = new THREE.Group(); const b = cyl(0.07, 0.1, 0.16, col, 8); b.position.y = 0.06; g.add(b); const top = cyl(0.06, 0.07, 0.06, BUOYM.white, 8); top.position.y = 0.17; g.add(top);
+    const pole = cyl(0.008, 0.008, 0.22, BUOYM.rope, 4); pole.position.y = 0.3; g.add(pole); g.position.set(x, 0, z); g.userData.base = { x, z }; buoys.add(g); };
+  const step = 2; for (let t = -B; t <= B + 0.001; t += step) { mk(t, 0, BUOYM.red); mk(0, t, BUOYM.red); [-B, B].forEach((e) => { mk(t, e, BUOYM.white); mk(e, t, BUOYM.white); }); }
+    const rope = (x1, z1, x2, z2) => { const len = Math.hypot(x2 - x1, z2 - z1); const r = cyl(0.012, 0.012, len, BUOYM.rope, 4); r.rotation.z = Math.PI / 2; r.rotation.y = -Math.atan2(z2 - z1, x2 - x1); r.position.set((x1 + x2) / 2, 0.05, (z1 + z2) / 2); r.userData.rope = 1; buoys.add(r); };
+  rope(-B, 0, B, 0); rope(0, -B, 0, B); rope(-B, -B, B, -B); rope(-B, B, B, B); rope(-B, -B, -B, B); rope(B, -B, B, B);
+}
+const flags = new THREE.Group(); scene.add(flags); let flagSig = '';
+function buildFlags(ps, G) { const sig = B + ':' + ps.map((p, z) => (p ? z + (G && p.alive === false ? 'x' : '') : '-')).join(''); if (sig === flagSig) return; flagSig = sig; flags.clear();
+  ps.forEach((p, z) => { if (!p) return; const [ox, oy] = FR.origin(z), x = ox === 0 ? -B : B, zz = oy === 0 ? -B : B; const g = new THREE.Group(); g.position.set(x, 0, zz);
+    const pole = cyl(0.025, 0.03, 1.5, BUOYM.rope, 6); pole.position.y = 0.75; g.add(pole); const base = cyl(0.18, 0.22, 0.2, BUOYM.red, 10); base.position.y = 0.05; g.add(base);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.36, 6, 1), new THREE.MeshStandardMaterial({ color: G && p.alive === false ? 0x333333 : FR.COLORS[z], side: THREE.DoubleSide, roughness: 0.8 }));
+    fl.position.set(0.32, 1.3, 0); g.add(fl); g.userData.flag = fl; g.rotation.y = Math.atan2(-zz, x) + Math.PI; g.scale.setScalar(1.7); flags.add(g); }); }
 function setZones(G, players) {
-  const ps = players || (G && G.players) || [];
+  const ps = players || (G && G.players) || []; buildBuoys([0, 1, 2, 3].map((z) => ps[z])); buildFlags([0, 1, 2, 3].map((z) => ps[z]), G);
   for (let z = 0; z < 4; z++) { const p = ps[z]; const c = new THREE.Color(p ? FR.COLORS[z] : '#334');
     zoneU[z].value.set(c.r, c.g, c.b, p ? (G && p.alive === false ? 0.15 : 1) : 0); }
   if (islandsFor !== ps.length) { islandsFor = ps.length; islands.clear(); lighthouseLights = []; for (let z = ps.length; z < 4; z++) buildIsland(z); }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#081424">
+<meta name="theme-color" content="#0f120e">
 <title>Fleet Royale</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
@@ -165,6 +165,16 @@ details ul{padding-left:18px;margin:8px 0}
 
 <section class="scr" id="home">
   <div class="card">
+    <div class="emblem" aria-hidden="true"><svg viewBox="0 0 200 150">
+      <defs><linearGradient id="brass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0d488"/><stop offset=".5" stop-color="#b8862d"/><stop offset="1" stop-color="#6e4b12"/></linearGradient>
+      <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a9188"/><stop offset="1" stop-color="#3a3f38"/></linearGradient></defs>
+      <g transform="translate(100 78)">
+        <g stroke="#1a1c17" stroke-width="2"><rect x="-86" y="-7" width="172" height="14" rx="3" fill="url(#steel)" transform="rotate(-28)"/><rect x="-86" y="-7" width="172" height="14" rx="3" fill="url(#steel)" transform="rotate(28)"/>
+        <circle cx="-76" cy="40" r="9" fill="#2a2d26" transform="rotate(-28)"/><circle cx="76" cy="40" r="9" fill="#2a2d26" transform="rotate(28)"/></g>
+        <circle r="46" fill="#1c2019" stroke="url(#brass)" stroke-width="6"/><circle r="38" fill="none" stroke="#b8862d" stroke-width="1.5" stroke-dasharray="3 4"/>
+        <g fill="url(#brass)" stroke="#3b2a08" stroke-width="1.5"><path d="M-4 -30h8v8h10v6H4v34c10-2 18-8 22-16l-6-2 14-10 2 16-5-2c-6 14-18 22-31 23-13-1-25-9-31-23l-5 2 2-16 14 10-6 2c4 8 12 14 22 16V-16h-10v-6h10z"/><circle cy="-34" r="6"/></g>
+        <path d="M-52 52 l8 -14 h88 l8 14 z" fill="#7a1a14" stroke="#1a1c17" stroke-width="2"/>
+      </g></svg></div>
     <h1 class="logo">FLEET<br>ROYALE</h1>
     <p class="tag">Battleship for 2–4 captains. Last fleet afloat wins.</p>
     <button class="me" id="meCard"><span id="meIns"></span><span class="mt"><b id="meRank">Seaman Recruit</b><span class="xpbar"><i id="meXp"></i></span><small id="meNext"></small></span><span class="go"><span class="gold" id="meGold"></span>Hangar</span></button>
@@ -346,5 +356,35 @@ select{font:600 16px Rajdhani,sans-serif;height:44px;border-radius:10px;border:1
 <script src="engine.js"></script>
 <script src="meta.js"></script>
 <script src="game.js"></script>
+<style id="war">
+/* WAR ROOM THEME: gunmetal steel plates, olive drab, brass and signal amber */
+:root{--bg:#0f120e;--panel:rgba(26,30,24,.93);--line:rgba(196,182,140,.24);--ink:#ece6d4;--dim:#aaa287;--acc:#d9771e;--good:#7fbf4a}
+html,body{background:#0f120e}
+.scr{background:radial-gradient(120% 90% at 50% 10%,rgba(30,26,18,.25),rgba(8,9,7,.88))}
+.card{border-radius:8px;border:2px solid #3d4136;background:
+  radial-gradient(circle at 10px 10px,#6b6f62 2.5px,transparent 3.5px),radial-gradient(circle at calc(100% - 10px) 10px,#6b6f62 2.5px,transparent 3.5px),
+  radial-gradient(circle at 10px calc(100% - 10px),#6b6f62 2.5px,transparent 3.5px),radial-gradient(circle at calc(100% - 10px) calc(100% - 10px),#6b6f62 2.5px,transparent 3.5px),
+  repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 2px,transparent 2px 5px),linear-gradient(170deg,#2b3027,#1a1d17 60%,#14160f);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);position:relative}
+.card::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;border-radius:6px 6px 0 0;background:repeating-linear-gradient(-45deg,#c98a1c 0 10px,#1a1c17 10px 20px);opacity:.85}
+.logo{color:#e9dfc3;text-shadow:0 3px 0 #2a1c06,0 0 18px rgba(0,0,0,.8);letter-spacing:1px}
+.emblem{display:grid;place-items:center;margin:-6px 0 -10px}.emblem svg{width:min(190px,50vw);filter:drop-shadow(0 6px 10px rgba(0,0,0,.6))}
+.btn,.seg button,.tabs button,.vb,.ib,.wb{border-radius:6px;border:1px solid #474a3e;background:linear-gradient(#3a3e33,#272a22);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 2px 0 #0b0c09}
+.btn.pri{background:linear-gradient(#d07a2a,#8f3f12);color:#fff4e0;box-shadow:0 4px 0 #4e1f06,inset 0 1px 0 rgba(255,220,170,.35);border:1px solid #5e2a0a}
+.btn.pri.alt{background:linear-gradient(#6c7d45,#3d4a24);box-shadow:0 4px 0 #1f2711,inset 0 1px 0 rgba(220,240,170,.25);border:1px solid #2c361a}
+.seg button.on,.tabs button.on,.wb.on{border-color:#d9a03a;background:linear-gradient(#5a4a26,#3a3019);box-shadow:inset 0 0 10px rgba(217,160,58,.35)}
+.fire{border-radius:6px;background:linear-gradient(#c8361c,#7d1a0c);box-shadow:0 4px 0 #3d0b04,0 0 16px rgba(200,60,30,.35);color:#fff0e0}
+.fire:active{box-shadow:0 1px 0 #3d0b04}
+#banner,.chip,.console{border-radius:6px;background:linear-gradient(#2a2e26f0,#181b15f0);border:1px solid #474a3e}
+#banner b{color:#ece6d4}
+.it{border-radius:6px;background:linear-gradient(#262a22,#1d2019);border:1px solid #3d4136}
+.it.on{border-color:#d9a03a}
+input,select{border-radius:6px;background:#161913;border:1px solid #474a3e}
+.badge{background:#c8361c}
+.t{border-radius:6px;background:rgba(20,22,17,.92);border:1px solid #474a3e}
+#tut{background:#1d2119f2;border-color:#d9a03a;border-radius:8px}#tut b{color:#e0b04a}
+.pc-in{background:linear-gradient(170deg,#2b3027,#171a14);border:2px solid #3d4136;border-radius:8px}.pc-grid div{background:#20241c;border-radius:6px}
+#hview{border-radius:8px;background:radial-gradient(90% 90% at 50% 30%,#3a3f33,#0f110d)}
+.buy{border-radius:6px}
+</style>
 </body>
 </html>
