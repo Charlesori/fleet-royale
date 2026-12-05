@@ -180,9 +180,10 @@ details ul{padding-left:18px;margin:8px 0}
       <div><label style="margin-bottom:6px">Power-ups</label><div class="seg" id="puN"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div></div>
     </div>
     <div><label style="margin-bottom:6px">Battle size</label><div class="seg" id="seaSize"><button data-n="8" class="on">Quick 8×8</button><button data-n="10">Long 10×10</button><button data-n="12">Epic 12×12</button></div></div>
+    <div><label style="margin-bottom:6px">Weather</label><div class="seg" id="wxSel"><button data-n="dusk">Dusk</button><button data-n="day">Day</button><button data-n="night">Night</button><button data-n="storm">Storm</button><button data-n="random">Random</button></div></div>
     <div><label style="margin-bottom:6px">Graphics</label><div class="seg" id="gfx"><button data-n="hi">High (glow, shadows)</button><button data-n="lo">Fast (older phones)</button></div></div>
     <button class="btn pri" id="btnBots">Battle bots</button>
-    <button class="btn" id="btnTut">Tutorial: learn to play</button>
+    <div class="row"><button class="btn" id="btnCamp">Campaign</button><button class="btn" id="btnTut">Tutorial</button></div>
     <button class="btn pri alt" id="btnQuick">Quick match online</button>
     <div class="row"><button class="btn" id="btnHost">Host private</button><button class="btn" id="btnJoinShow">Join with code</button></div>
     <div class="row hide" id="joinRow"><input id="joinCode" maxlength="5" placeholder="Game code" style="text-transform:uppercase"><button class="btn pri" id="btnJoin" style="flex:.6">Join</button></div>
@@ -247,6 +248,13 @@ details ul{padding-left:18px;margin:8px 0}
     <div id="frRecent" class="ilist"></div>
     <h3 class="slothead hide" id="frBlockedH">Blocked captains</h3>
     <div id="frBlocked" class="ilist"></div>
+  </div>
+</section>
+<section class="scr hide" id="campaign">
+  <div class="card wide">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 class="logo" style="font-size:30px;text-align:left">CAMPAIGN</h2><button class="btn" id="btnCampX" style="height:44px;padding:0 16px">Done</button></div>
+    <p class="note" id="campSub"></p>
+    <div id="campList" class="ilist"></div>
   </div>
 </section>
 <section class="scr hide" id="parent">

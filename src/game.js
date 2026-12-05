@@ -219,7 +219,7 @@ const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
 const SUN = new THREE.Vector3(-0.55, 0.16, -0.82).normalize();
 const clouds = [];
 
-scene.add(new THREE.HemisphereLight(0x9bb8ff, 0x1a2030, 0.75));
+const hemi = new THREE.HemisphereLight(0x9bb8ff, 0x1a2030, 0.75); scene.add(hemi);
 const QUALITY = { hi: (store.get('fr-gfx') || (Math.min(screen.width, screen.height) < 360 ? 'lo' : 'hi')) === 'hi' };
 const sunLight = new THREE.DirectionalLight(0xffc89a, 1.35); sunLight.position.copy(SUN).multiplyScalar(40); scene.add(sunLight); scene.add(sunLight.target);
 renderer.shadowMap.enabled = QUALITY.hi; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -240,15 +240,15 @@ const rim = new THREE.DirectionalLight(0x6a8cff, 0.45); rim.position.set(20, 15,
 // Sky dome
 const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { uTop: { value: SKYTOP }, uMid: { value: SKYMID }, uHor: { value: HORIZON }, uSun: { value: SUN } },
+  uniforms: { uTop: { value: SKYTOP }, uMid: { value: SKYMID }, uHor: { value: HORIZON }, uSun: { value: SUN }, uSunK: { value: 1 }, uStar: { value: 0.8 } },
   vertexShader: 'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `uniform vec3 uTop,uMid,uHor,uSun;varying vec3 vP;
+  fragmentShader: `uniform vec3 uTop,uMid,uHor,uSun;uniform float uSunK,uStar;varying vec3 vP;
     float h(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
     void main(){vec3 d=normalize(vP);float y=d.y;
       vec3 c=mix(uHor,uMid,smoothstep(0.,.22,y));c=mix(c,uTop,smoothstep(.18,.75,y));
       if(y<0.)c=mix(uHor*.55,vec3(.02,.05,.09),smoothstep(0.,-.25,y));
-      float s=max(dot(d,uSun),0.);c+=vec3(1.,.55,.25)*pow(s,10.)*.6+vec3(1.,.8,.55)*pow(s,300.)*3.;
-      vec3 q=floor(d*180.);float st=step(.997,h(q))*smoothstep(.25,.7,y);c+=vec3(st)*.8;
+      float s=max(dot(d,uSun),0.);c+=(vec3(1.,.55,.25)*pow(s,10.)*.6+vec3(1.,.8,.55)*pow(s,300.)*3.)*uSunK;
+      vec3 q=floor(d*180.);float st=step(.997,h(q))*smoothstep(.25,.7,y);c+=vec3(st)*uStar;
       gl_FragColor=vec4(c,1.);}`,
 }));
 scene.add(sky);
@@ -269,20 +269,20 @@ const zoneU = [0, 1, 2, 3].map(() => ({ value: new THREE.Vector4(0.3, 0.3, 0.3, 
 const water = new THREE.Mesh((() => { const g = new THREE.PlaneGeometry(200, 200, 200, 200); g.rotateX(-Math.PI / 2); return g; })(), new THREE.ShaderMaterial({
   extensions: { derivatives: true },
   uniforms: { uTime: { value: 0 }, uB: { value: 8 }, uCam: { value: camera.position }, uSun: { value: SUN }, uSky: { value: SKYMID }, uHor: { value: HORIZON },
-    uZ0: zoneU[0], uZ1: zoneU[1], uZ2: zoneU[2], uZ3: zoneU[3], uFog: { value: new THREE.Color(0x6a4a5a) } },
-  vertexShader: `uniform float uTime,uB;varying vec3 vW;varying vec3 vN;
-    float h(vec2 p){float b=smoothstep(uB-1.,uB+12.,max(abs(p.x),abs(p.y)));float a=.55+b*1.6;
+    uZ0: zoneU[0], uZ1: zoneU[1], uZ2: zoneU[2], uZ3: zoneU[3], uFog: { value: new THREE.Color(0x6a4a5a) }, uAmp: { value: 1 }, uSpec: { value: 1 } },
+  vertexShader: `uniform float uTime,uB,uAmp;varying vec3 vW;varying vec3 vN;
+    float h(vec2 p){float b=smoothstep(uB-1.,uB+12.,max(abs(p.x),abs(p.y)));float a=(.55+b*1.6)*uAmp;
       return a*(.06*sin(p.x*.9+uTime*1.3)+.05*sin(p.y*1.1-uTime*1.1)+.035*sin((p.x+p.y)*1.7+uTime*1.9)+.02*sin((p.x-p.y)*2.6-uTime*2.4));}
     void main(){vec4 w=modelMatrix*vec4(position,1.);float e=.06;float y=h(w.xz);
       vN=normalize(vec3(-(h(w.xz+vec2(e,0.))-y)/e,1.,-(h(w.xz+vec2(0.,e))-y)/e));w.y+=y;vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-  fragmentShader: `uniform float uTime,uB;uniform vec3 uCam,uSun,uSky,uHor,uFog;uniform vec4 uZ0,uZ1,uZ2,uZ3;varying vec3 vW;varying vec3 vN;
+  fragmentShader: `uniform float uTime,uB,uSpec,uAmp;uniform vec3 uCam,uSun,uSky,uHor,uFog;uniform vec4 uZ0,uZ1,uZ2,uZ3;varying vec3 vW;varying vec3 vN;
     void main(){vec3 n=normalize(vN+vec3(.05*sin(vW.x*7.+uTime*3.)+.03*sin(vW.z*9.-uTime*2.1),0.,.05*sin(vW.z*8.+uTime*2.6)+.03*sin(vW.x*11.+uTime*3.3)));
       vec3 v=normalize(uCam-vW);float fr=pow(1.-max(dot(n,v),0.),4.);
       vec3 deep=vec3(.01,.07,.12),shal=vec3(.03,.22,.3);vec3 base=mix(deep,shal,clamp(.45+vW.y*3.,0.,1.));
       vec3 r=reflect(-v,n);vec3 refl=mix(uHor,uSky,clamp(r.y*3.,0.,1.));
       vec3 col=mix(base,refl,.12+.8*fr);
-      float sp=pow(max(dot(r,uSun),0.),220.);col+=vec3(1.,.75,.5)*sp*3.;
-      float foam=smoothstep(.09,.16,vW.y);col=mix(col,vec3(.75,.85,.9),foam*.25);
+      float sp=pow(max(dot(r,uSun),0.),220.);col+=vec3(1.,.75,.5)*sp*3.*uSpec;
+      float foam=smoothstep(.09*uAmp,.16*uAmp,vW.y);col=mix(col,vec3(.75,.85,.9),foam*.25);
       vec2 b=vW.xz;float inB=step(abs(b.x),uB)*step(abs(b.y),uB);
       if(inB>0.){vec4 zc=b.y<0.?(b.x<0.?uZ0:uZ1):(b.x<0.?uZ2:uZ3);
         col=mix(col,zc.rgb*.6,zc.a*.13);
@@ -295,6 +295,36 @@ const water = new THREE.Mesh((() => { const g = new THREE.PlaneGeometry(200, 200
       gl_FragColor=vec4(col,1.);}`,
 }));
 scene.add(water);
+
+/* ---------- Weather and time of day ---------- */
+const WX_LIST = ['dusk', 'day', 'night', 'storm'];
+const WXP = {
+  dusk: { hor: '#d9825a', mid: '#3b3f78', top: '#0a1735', sun: [-0.55, 0.16, -0.82], fog: 0x6a4a5a, near: 38, far: 95, sc: 0xffc89a, si: 1.35, hi: 0.75, hs: 0x9bb8ff, rim: 0.45, sk: 1, star: 0.8, amp: 1, spec: 1, cl: [0.05, 0.4, 0.6], co: 0.55, exp: 1 },
+  day: { hor: '#cfe3f2', mid: '#7fb2de', top: '#2f6fb8', sun: [-0.35, 0.62, -0.7], fog: 0xa9c8e0, near: 50, far: 130, sc: 0xfff2dc, si: 1.7, hi: 1.0, hs: 0xd6ecff, rim: 0.35, sk: 0.55, star: 0, amp: 0.9, spec: 0.12, cl: [0.58, 0.1, 0.95], co: 0.8, exp: 1 },
+  night: { hor: '#1b2742', mid: '#0b1430', top: '#02050f', sun: [0.45, 0.42, -0.78], fog: 0x0b1324, near: 30, far: 85, sc: 0xa8c0ff, si: 0.6, hi: 0.38, hs: 0x6f8fd8, rim: 0.3, sk: 0.25, star: 1.3, amp: 0.85, spec: 0.5, cl: [0.62, 0.25, 0.25], co: 0.35, exp: 1 },
+  storm: { hor: '#55606b', mid: '#333c47', top: '#161b23', sun: [-0.2, 0.7, -0.6], fog: 0x3f4852, near: 22, far: 70, sc: 0xcbd6e2, si: 0.7, hi: 0.62, hs: 0xa8b8c8, rim: 0.25, sk: 0, star: 0, amp: 1.9, spec: 0.0, cl: [0.6, 0.05, 0.3], co: 0.85, exp: 1 },
+};
+const WX = { cur: null, rain: null, nextBolt: 0,
+  pref() { const v = store.get('fr-wx') || 'dusk'; return v === 'random' ? WX_LIST[Math.floor(Math.random() * 4)] : WX_LIST.includes(v) ? v : 'dusk'; },
+  set(k) { k = WXP[k] ? k : 'dusk'; if (k === this.cur) return; this.cur = k; const P = WXP[k];
+    HORIZON.set(P.hor); SKYMID.set(P.mid); SKYTOP.set(P.top); SUN.set(...P.sun).normalize();
+    scene.fog.color.setHex(P.fog); scene.fog.near = P.near; scene.fog.far = P.far; water.material.uniforms.uFog.value.setHex(P.fog);
+    water.material.uniforms.uAmp.value = P.amp; water.material.uniforms.uSpec.value = P.spec; sky.material.uniforms.uSunK.value = P.sk; sky.material.uniforms.uStar.value = P.star;
+    sunLight.color.setHex(P.sc); sunLight.intensity = P.si; sunLight.position.copy(SUN).multiplyScalar(40); hemi.intensity = P.hi; hemi.color.setHex(P.hs); rim.intensity = P.rim; this.baseHemi = P.hi;
+    clouds.forEach((c) => { c.material.color.setHSL(P.cl[0], P.cl[1], P.cl[2] + Math.random() * 0.1); c.material.opacity = P.co; });
+    if (k === 'storm') this.makeRain(); if (this.rain) this.rain.visible = k === 'storm'; },
+  makeRain() { if (this.rain) return; const N = QUALITY.hi ? 2600 : 1100, pos = new Float32Array(N * 6);
+    for (let i = 0; i < N; i++) { const x = rand(-30, 30), y = rand(0, 26), z = rand(-30, 30); pos.set([x, y, z, x + 0.12, y - 0.9, z], i * 6); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaab8c8, transparent: true, opacity: 0.35, depthWrite: false })); this.rain.frustumCulled = false; scene.add(this.rain); },
+  tick(dt) { if (this.cur !== 'storm' || !this.rain) return; const a = this.rain.geometry.attributes.position, p = a.array;
+    for (let i = 0; i < p.length; i += 6) { p[i + 1] -= dt * 30; p[i + 4] -= dt * 30; if (p[i + 4] < 0) { p[i + 1] += 26; p[i + 4] += 26; } } a.needsUpdate = true;
+    this.rain.position.set(camS.tx, 0, camS.tz);
+    if (T > this.nextBolt) { this.nextBolt = T + rand(7, 16); const k = rand(0.6, 1); hemi.intensity = this.baseHemi + 2.5 * k;
+      setTimeout(() => { hemi.intensity = this.baseHemi + 1.2; }, 70); setTimeout(() => { hemi.intensity = this.baseHemi; }, 170);
+      if (SFX.ok && SFX.ok()) setTimeout(() => { if (!SFX.sample('explosion', { gain: 0.45 * k, rate: 0.5, wet: 0.9, lp: 700 })) SFX.boom(0.4); }, rand(400, 1800)); }
+    else if (hemi.intensity > this.baseHemi + 1.3 && T % 1 > 0.5) hemi.intensity = this.baseHemi; },
+};
 
 let B = 8;
 const cell = (x, y) => new THREE.Vector3(x - B + 0.5, 0, y - B + 0.5);
@@ -715,7 +745,7 @@ function frameBody() {
   lighthouseLights.forEach((p) => { p.rotation.y = T * 0.8; });
   const pulse = 1 + Math.sin(T * 6) * 0.08; reticles.forEach((r) => { if (r.visible) { r.scale.setScalar(pulse); r.rotation.y = T * 0.8; } });
   clouds.forEach((s) => { s.position.x += s.userData.drift * rdt; if (s.position.x > 160) s.position.x = -160; });
-  updateCrew(dt);
+  updateCrew(dt); WX.tick(rdt);
   if (composer) composer.render(); else renderer.render(scene, camera);
 }
 
@@ -765,7 +795,7 @@ function syncMarkers(G) {
 function musicLevel(G) { if (!G || G.status !== 'playing') return 0; const alive = G.players.filter((p) => p.alive).length; return G.out.length || alive <= 2 || G.round > 12 ? 2 : 1; }
 function fullSync(G) { setBoard(G.q); syncShips(G); syncMarkers(G); setZones(G); renderHUD(G); MUSIC.setLevel(musicLevel(G)); }
 
-function receive(G) { if (!G) return; latest = G; queue.push(G); pump(); }
+function receive(G) { if (!G) return; if (G.wx) WX.set(G.wx); latest = G; queue.push(G); pump(); }
 async function pump() {
   if (busy) return; busy = true;
   try {
@@ -1218,7 +1248,7 @@ async function renderHangar() {
       body.appendChild(it); });
   } else if (htab === 'camo') {
     META.SKINS.forEach((k) => { const un = p.unlocked.skins.includes(k.id), ch = chFor({ skin: k.id });
-      const it = item({ title: k.n, sub: un ? (p.skin === k.id ? 'Painted on your fleet' : 'Tap to paint your fleet') : k.price ? 'Paint shop special' : 'Prize for: ' + (ch ? ch.d : ''), left: swatch(k.id), tag: un ? (p.skin === k.id ? 'equipped' : 'owned') : k.price ? 'for sale' : 'locked', ok: un, on: p.skin === k.id, lock: !un && !k.price,
+      const it = item({ title: k.n, sub: un ? (p.skin === k.id ? 'Painted on your fleet' : 'Tap to paint your fleet') : k.price ? 'Paint shop special' : k.camp ? 'Prize for finishing the campaign' : 'Prize for: ' + (ch ? ch.d : ''), left: swatch(k.id), tag: un ? (p.skin === k.id ? 'equipped' : 'owned') : k.price ? 'for sale' : 'locked', ok: un, on: p.skin === k.id, lock: !un && !k.price,
         onClick: un ? () => { p.skin = k.id; SFX.click(); PROF.save(); showDemo(); renderHangar(); } : null });
       if (!un && k.price) { const b = el('button', 'buy', k.price + ' gold'); b.disabled = p.gold < k.price; b.style.justifySelf = 'start'; b.style.marginTop = '6px'; b.onclick = () => shopBuy('skin', k.id); it.querySelector('.tx').appendChild(b); }
       body.appendChild(it); });
@@ -1362,7 +1392,7 @@ $('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') CHAT.se
 let prepCb = null, prepCtx = null;
 function openPrep(n, pu, q, cb) { setTimeout(() => TUT.on('prep'), 400);
   prepCb = cb; prepCtx = { n, pu, q }; const p = PROF.p; META.ensureEco(p);
-  ['home', 'lobby', 'over', 'friends', 'parent'].forEach((s) => $('#' + s).classList.add('hide')); $('#top').classList.add('hide'); $('#bottom').classList.add('hide');
+  ['home', 'lobby', 'over', 'friends', 'parent', 'campaign'].forEach((s) => $('#' + s).classList.add('hide')); $('#top').classList.add('hide'); $('#bottom').classList.add('hide');
   $('#prep').classList.remove('hide'); renderPrep();
 }
 function prepState() { const p = PROF.p, { n, pu } = prepCtx; const comp = p.comps[n]; const hp = comp.reduce((a, sid) => a + FR.CLASSES[FR.HULLS[sid].cls].len, 0);
@@ -1395,7 +1425,7 @@ $('#prepGo').addEventListener('click', () => { audioOn(); SFX.click(); $('#prep'
 $('#prepBack').addEventListener('click', () => { $('#prep').classList.add('hide'); if (mode === 'online') { NET.leave(); } leaveGame(); });
 
 /* ======================= SCREENS ======================= */
-function show(id) { $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends', 'parent'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
+function show(id) { $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends', 'parent', 'campaign'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
   $('#top').classList.toggle('hide', !inGame); $('#bottom').classList.toggle('hide', !inGame); $('#btnMenu').classList.toggle('hide', !inGame);
   $('#btnChat').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); $('#btnPTT').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); if (id === 'home') { $('#chat').classList.add('hide'); CHAT.open = false; } }
 function myName() { return PROF.p.name || 'Captain'; }
@@ -1425,6 +1455,7 @@ const segBind = (sel, cur, keyName, set) => $$(sel + ' button').forEach((b) => {
 segBind('#fleetN', fleetN, 'fr-fleetn', (v) => (fleetN = v)); segBind('#puN', puN, 'fr-pu', (v) => (puN = v));
 const SIZE_N = { 8: 'Quick 8×8', 10: 'Long 10×10', 12: 'Epic 12×12' };
 $$('#seaSize button').forEach((b) => { b.classList.toggle('on', +b.dataset.n === seaQ); b.addEventListener('click', () => { seaQ = +b.dataset.n; store.set('fr-sea', seaQ); $$('#seaSize button').forEach((q) => q.classList.toggle('on', q === b)); }); });
+$$('#wxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-wx') || 'dusk')); b.addEventListener('click', () => { store.set('fr-wx', b.dataset.n); $$('#wxSel button').forEach((q) => q.classList.toggle('on', q === b)); if (mode === 'home') WX.set(WX.pref()); }); });
 $$('#botCount button').forEach((b) => b.addEventListener('click', () => { botN = +b.dataset.n; $$('#botCount button').forEach((q) => q.classList.toggle('on', q === b)); }));
 $$('#botLvl button').forEach((b) => b.addEventListener('click', () => { botLvl = +b.dataset.n; $$('#botLvl button').forEach((q) => q.classList.toggle('on', q === b)); }));
 const BOTNAMES = BOTS.map((b) => b.n);
@@ -1444,28 +1475,32 @@ function botGear(lvl, n = 4, pu = 3) {
 }
 function botPlayer(i, name, lvl, n = 4, pu = 3) { return { id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), rank: 0, ...botGear(lvl, n, pu) }; }
 
-function startLocal(tut) { if (tut !== true) { if (!PROF.p.tutDone && !((PROF.p.stats || {}).games > 0)) { TUT.active = true; TUT.seen = new Set(); } else TUT.active = false; }
+function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] : null; if (CM) TUT.active = false; else if (tut !== true) { if (!PROF.p.tutDone && !((PROF.p.stats || {}).games > 0)) { TUT.active = true; TUT.seen = new Set(); } else TUT.active = false; }
   if (PC.timeUp()) { toast('Daily play time is used up. See you tomorrow, Captain!', '#ffd23f', 4000); return; }
   audioOn(); resetBoard(); mode = 'local'; me = 0;
   const names = [...BOTNAMES].sort(() => Math.random() - 0.5);
-  const T = TUT.active, n = T ? 3 : fleetN, pu = T ? 2 : puN, q = T ? 8 : n >= 6 ? Math.max(seaQ, 10) : seaQ, nb = T ? 1 : botN, lvl = T ? 0 : botLvl;
+  const T = TUT.active, n = CM ? CM.ships : T ? 3 : fleetN, pu = CM ? CM.pu : T ? 2 : puN, q = CM ? CM.q : T ? 8 : n >= 6 ? Math.max(seaQ, 10) : seaQ, nb = CM ? CM.bots.length : T ? 1 : botN, lvl = T ? 0 : botLvl;
+  if (CM) toast('Mission ' + (tut.camp + 1) + ': ' + CM.n, '#ffc53d', 3000);
   openPrep(n, pu, q, () => {
   const si = PROF.seatInfo(n, pu);
-  const players = [{ id: 'you', bot: false, ...si, name: myName() }, ...Array.from({ length: nb }, (_, i) => botPlayer(i + 1, names[i], lvl, n, pu))];
+  const players = [{ id: 'you', bot: false, ...si, name: myName() }, ...Array.from({ length: nb }, (_, i) => CM ? botPlayer(i + 1, CM.bots[i][0], CM.bots[i][1], n, pu) : botPlayer(i + 1, names[i], lvl, n, pu))];
   show(null);
-  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu }); G.diff = lvl; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
+  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu }); G.wx = CM && CM.wx ? CM.wx : WX.pref(); G.diff = CM ? Math.max(...CM.bots.map((x) => x[1])) : lvl; if (CM) G.camp = tut.camp; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
     setTimeout(() => { const s = 1 + Math.floor(Math.random() * nb); botSay(s, botP(players[s].name).start); }, 1500); }, q);
   });
 }
 $('#btnBots').addEventListener('click', startLocal);
 $('#btnMenu').addEventListener('click', () => leaveGame());
-function leaveGame() { if (mode === 'online') NET.leave(); resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
+function leaveGame() { WX.set(WX.pref()); if (mode === 'online') NET.leave(); resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
   Object.assign(camGoal, { tx: 0, tz: 0, r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); }
 $('#btnHome').addEventListener('click', leaveGame);
 $('#btnView').addEventListener('click', () => { show(null); viewAll(); });
-$('#btnAgain').addEventListener('click', () => { if (mode === 'local') startLocal(); else if (mode === 'online' && NET.isHost) NET.rematch(); else leaveGame(); });
+$('#btnAgain').addEventListener('click', () => { if (mode === 'local' && latest && latest.camp != null) { const c = latest.camp, nx = latest.winner === me && c + 1 < CAMP.length && c + 1 <= campDone() ? c + 1 : c; startLocal({ camp: nx }); } else if (mode === 'local') startLocal(); else if (mode === 'online' && NET.isHost) NET.rematch(); else leaveGame(); });
 
-function finishGame(G) { if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
+function finishGame(G) { if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
+    if (first) p.camp = G.camp + 1; p.gold = (p.gold | 0) + (first ? m.gold : Math.round(m.gold / 4));
+    if (first && m.skin && !p.unlocked.skins.includes(m.skin)) { p.unlocked.skins.push(m.skin); setTimeout(() => toast('Campaign complete! Admiralty ensign camo unlocked', '#ffc53d', 5000), 3500); }
+    PROF.save(); setTimeout(() => toast('Mission cleared: +' + (first ? m.gold : Math.round(m.gold / 4)) + ' gold', '#ffc53d', 3500), 1500); } if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
   const P = G.players[me]; let rep = null;
   if (P && !P.bot) { const mult = mode === 'local' ? [0.7, 1, 1.3][G.diff == null ? 1 : G.diff] : 1;
     const r = META.recordGame(PROF.p, G, me, mode === 'online', mult); if (!r.dup) { PROF.p = r.p; PROF.save(); rep = r; } }
@@ -1605,7 +1640,7 @@ const NET = {
       const humans = d.roster.filter((p) => !p.bot); const seats = Object.fromEntries(this.seatDocs.map((s) => [s.id, s]));
       const n = d.n || 4, pu = d.pu || 3; const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready && FR.validFleet(s.fleet, d.roster.indexOf(p), FR.lensOf(FR.cleanComp(s.ships, n))); });
       if (allReady && !this.started) { this.started = true;
-        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu });
+        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu }); G.wx = WX.pref();
         await this.write({ status: 'playing', G }); }
     }
   },
@@ -1704,6 +1739,32 @@ $('#btnFrAdd').addEventListener('click', () => FRIENDS.add($('#frCode').value));
 $('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS.add($('#frCode').value); });
 $('#btnInvJoin').addEventListener('click', () => { const c = FRIENDS.cur; if (!c) return; FRIENDS.dismiss(); NET.join(c.code); });
 $('#btnInvX').addEventListener('click', () => FRIENDS.dismiss());
+
+/* ======================= CAMPAIGN ======================= */
+const CAMP = [
+  { n: 'First Patrol', b: 'A lone raider has been spotted near the harbour. Find it and send it to the bottom.', bots: [['Old Salt', 0]], ships: 3, pu: 1, q: 8, wx: 'day', gold: 150 },
+  { n: 'Twin Threat', b: 'Two pirate captains are working together. Keep your head and pick them off one at a time.', bots: [['Captain Vex', 0], ['Old Salt', 0]], ships: 3, pu: 2, q: 8, gold: 200 },
+  { n: 'Iron Curtain', b: 'Iron Mara commands a disciplined fleet. Expect accurate fire.', bots: [['Iron Mara', 1]], ships: 4, pu: 2, q: 8, gold: 250 },
+  { n: 'Silent Running', b: 'Enemy submarines lurk below. You may only take one power-up, so choose well.', bots: [['Commodore Zed', 1], ['Captain Vex', 0]], ships: 4, pu: 1, q: 10, wx: 'night', gold: 300 },
+  { n: 'Three-Way Storm', b: 'Three fleets, one sea. Only the last afloat goes home.', bots: [['Admiral Kraken', 0], ['Iron Mara', 1], ['Old Salt', 1]], ships: 4, pu: 3, q: 8, wx: 'storm', gold: 350 },
+  { n: 'Wide Open Ocean', b: 'A huge stretch of open sea. The enemy is hard to find, and so are you.', bots: [['Commodore Zed', 1], ['Admiral Kraken', 1]], ships: 5, pu: 3, q: 12, wx: 'day', gold: 400 },
+  { n: 'The Kraken Wakes', b: 'Admiral Kraken has risen from the deep with an admiral-class fleet. Hold nothing back.', bots: [['Admiral Kraken', 2]], ships: 5, pu: 3, q: 10, wx: 'storm', gold: 450 },
+  { n: 'No Support', b: 'Supply lines are cut: no power-ups for anyone. Pure gunnery.', bots: [['Iron Mara', 1], ['Captain Vex', 1], ['Old Salt', 1]], ships: 4, pu: 0, q: 10, gold: 500 },
+  { n: 'Grand Armada', b: 'Every enemy brings six ships. Plan your fleet and your power-ups carefully.', bots: [['Commodore Zed', 2], ['Iron Mara', 1]], ships: 6, pu: 4, q: 10, gold: 600 },
+  { n: 'Admiralty Final', b: 'The three best admirals at sea, all against you. Win this and earn the Admiralty ensign camo.', bots: [['Admiral Kraken', 2], ['Iron Mara', 2], ['Captain Vex', 2]], ships: 5, pu: 4, q: 12, wx: 'night', gold: 1000, skin: 'admiralty' },
+];
+function campDone() { return PROF.p.camp | 0; }
+function renderCampaign() {
+  const box = $('#campList'); box.textContent = ''; const done = campDone();
+  $('#campSub').textContent = done >= CAMP.length ? 'Campaign complete! Replay any mission for gold.' : 'Mission ' + (done + 1) + ' of ' + CAMP.length + ' · finish all 10 to earn the Admiralty ensign camo';
+  CAMP.forEach((m, i) => { const open = i <= done, cleared = i < done;
+    const it = item({ title: (i + 1) + '. ' + m.n, sub: open ? m.b : 'Clear mission ' + i + ' to unlock', tag: cleared ? 'cleared' : open ? m.gold + ' gold' : 'locked', ok: open,
+      onClick: open ? () => { show(null); startLocal({ camp: i }); } : null });
+    if (open) { const meta = el('small', null, m.bots.length + ' enemy fleet' + (m.bots.length > 1 ? 's' : '') + ' · ' + m.ships + ' ships · ' + (m.pu ? m.pu + ' power-up' + (m.pu > 1 ? 's' : '') : 'no power-ups') + ' · ' + m.q + '×' + m.q + ' sea'); meta.style.display = 'block'; meta.style.marginTop = '4px'; it.querySelector('.tx').appendChild(meta); }
+    box.appendChild(it); });
+}
+$('#btnCamp').addEventListener('click', () => { audioOn(); show('campaign'); renderCampaign(); });
+$('#btnCampX').addEventListener('click', () => show('home'));
 
 /* ======================= CRASH REPORTS ======================= */
 const CRASH = { n: 0, seen: new Set(),
@@ -1889,7 +1950,7 @@ document.addEventListener('visibilitychange', async () => { if (document.hidden)
 /* ======================= BOOT ======================= */
 function showDemo() { FR.setSize(B); const gear = META.seatGear(PROF.p, 4, 3); const G = { status: 'over', players: [0, 1, 2, 3].map((z) => { const sh = z === 0 ? gear.ships : botGear(2).ships; return { fleet: FR.randomFleet(z, FR.lensOf(sh)).map((s, j) => ({ ...s, ...FR.shipStats(sh[j]) })), skin: z === 0 ? PROF.p.skin : randSkin() }; }), sunk: [], shots: {}, radar: [], round: 1 };
   shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); const m0 = me; me = 0; syncShips(G); me = m0; }
-setupComposer(); resize(); sunLight.castShadow = QUALITY.hi;
+setupComposer(); resize(); sunLight.castShadow = QUALITY.hi; WX.set(WX.pref());
 setZones(null, [{}, {}, {}, {}]);
 Object.assign(camGoal, { r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); Object.assign(camS, camGoal);
 renderName(); renderMe(); showDemo(); show('home'); frame();

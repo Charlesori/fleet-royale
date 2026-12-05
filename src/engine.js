@@ -181,7 +181,7 @@
 
   // players: [{id,name,bot,fleet,kit,mk,skin,rank,lvl,ships,mods}] — index = seat = zone. opts.stock strips purchased gear.
   function newGame(players, rnd = Math.random, opts = {}) {
-    setSize(opts.q || 8); const nShips = Math.max(3, Math.min(6, opts.n | 0 || 4)), pu = Math.max(1, Math.min(4, opts.pu | 0 || 3));
+    setSize(opts.q || 8); const nShips = Math.max(3, Math.min(6, opts.n | 0 || 4)), pu = opts.pu === 0 ? 0 : Math.max(1, Math.min(4, opts.pu | 0 || 3));
     const ps = players.map((p, i) => {
       let comp = cleanComp(p.ships, nShips); if (opts.stock) comp = comp.map((u) => ({ sid: STD_OF[HULLS[u.sid].cls] }));
       const lens = lensOf(comp); const fleet0 = validFleet(p.fleet, i, lens) ? p.fleet : randomFleet(i, lens, rnd);
