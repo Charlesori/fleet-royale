@@ -210,7 +210,7 @@
       const kit = cleanKit(p.kit, pu); const air = opts.stock ? [] : cleanAir(p.air).slice(0, Math.max(0, pu - kit.length));
       const P = {
         id: p.id, name: p.name, bot: !!p.bot, color: COLORS[i], skin: p.skin || 'standard', rank: p.rank | 0, flag: String(p.flag || '').slice(0, 18),
-        kit, mk: p.mk && typeof p.mk === 'object' ? p.mk : {}, lvl: p.lvl == null ? 1 : p.lvl,
+        kit, mk: p.mk && typeof p.mk === 'object' ? p.mk : {}, lvl: p.lvl == null ? 1 : p.lvl, heat: p.bot && p.heat && typeof p.heat === 'object' ? p.heat : null,
         mods: opts.stock ? [] : cleanMods(p.mods), air, energy: 1, alive: true, hits: 0, shots: 0, airUsed: false, medic: 0, mines: [], decoys: [],
         st: { use: {}, hitw: {}, sinks: 0, kills: 0, carriers: 0, lost: 0 },
       };
@@ -544,17 +544,18 @@
     }
     const intel0 = lvl > 0 && G.intel.find((c) => c.by === me && targetable(G, me, c.x, c.y));
     if (intel0) return { type: 'fire', by: me, x: intel0.x, y: intel0.y };
-    if (lvl === 2 && can('drone') && rnd() < 0.5) { const z = G.players.findIndex((q, i) => i !== me && q.alive); if (z >= 0) { const [ox, oy] = origin(z); return { type: 'drone', by: me, x: ox, y: oy }; } }
+    if (lvl >= 2 && can('drone') && rnd() < 0.5) { const z = G.players.findIndex((q, i) => i !== me && q.alive); if (z >= 0) { const [ox, oy] = origin(z); return { type: 'drone', by: me, x: ox, y: oy }; } }
     if (lvl === 0) { const c = open[Math.floor(rnd() * open.length)]; return { type: 'fire', by: me, x: c[0], y: c[1] }; }
-    if (lvl === 2) {
+    if (lvl >= 2) {
       const dens = new Map(); let best = null, bv = -1;
+      const heat = lvl >= 3 && P.heat ? P.heat : null, hmax = heat ? Math.max(1, ...Object.values(heat)) : 1;
       G.players.forEach((Q2, z) => { if (z === me || !Q2.alive) return; const [ox, oy] = origin(z);
         Q2.fleet.forEach((s, i) => { if (isSunk(G, z, i)) return; const len = s.cells.length;
           for (let x = ox; x < ox + Q; x++) for (let y = oy; y < oy + Q; y++) for (const d of ['h', 'v']) {
             const cs = shipCells(x, y, len, d); if (!cs.every(([a, b]) => inBoard(a, b) && zoneOf(a, b) === z && !(G.shots[key(a, b)] && (G.shots[key(a, b)].r === 'm' || sunkCells.has(key(a, b)))))) continue;
             cs.forEach(([a, b]) => { if (!G.shots[key(a, b)]) dens.set(key(a, b), (dens.get(key(a, b)) || 0) + 1); }); } }); });
-      for (const [k, v] of dens) { const vv = v + rnd() * 0.5; if (vv > bv) { bv = vv; best = k; } }
-      if (best && rnd() < 0.85) { const [x, y] = best.split(',').map(Number); return { type: 'fire', by: me, x, y }; }
+      for (const [k, v] of dens) { let vv = v + rnd() * 0.5; if (heat) { const [x, y] = k.split(',').map(Number), z = zoneOf(x, y), [ox, oy] = origin(z); if (!G.players[z].bot) vv *= 1 + 1.2 * ((heat[Q + ':' + (x - ox) + ',' + (y - oy)] || 0) / hmax); } if (vv > bv) { bv = vv; best = k; } }
+      if (best && rnd() < (lvl >= 3 ? 0.95 : 0.85)) { const [x, y] = best.split(',').map(Number); return { type: 'fire', by: me, x, y }; }
     }
     const readyP = (id) => hasReq(P, 'p:' + id) && (P.air || []).find((p) => p.id === id && p.ready === 0);
     if (lvl > 0 && readyP('poseidon') && rnd() < 0.7) return { type: 'sortie', plane: 'poseidon', by: me, x: 0, y: 0 };

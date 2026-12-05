@@ -1205,7 +1205,15 @@ const BOTS = [
   { n: 'Commodore Zed', start: 'Commencing hostile operations.', sink: 'Hostile vessel neutralised.', lost: 'Hull breach recorded.', out: 'Shutting down.', win: 'Mission complete.', reply: ['Message received.', 'Transmission logged.', 'Negative.'] },
   { n: 'Red Tide', start: 'Arr! Hand over yer treasure!', sink: 'Yo ho! Down she goes!', lost: 'Blast ye, ye scallywag!', out: 'Abandon ship! Abandon ship!', win: 'The seas be mine!', reply: ['Arr, talk is cheap.', 'Walk the plank!', 'Yer parrot speaks better.'] },
 ];
-const botP = (name) => BOTS.find((b) => b.n === name) || BOTS[0];
+const BOTX = {
+  'Admiral Kraken': { hit: ['I feel your hull trembling.', 'The tentacles found you.'], ouch: ['A scratch. The deep heals.', 'You only anger the Kraken.'], taunt: ['Your fleet smells of fear.', 'Soon the sea will be quiet again.'] },
+  'Iron Mara': { hit: ['Target struck. Continuing.', 'Probability of your survival: falling.'], ouch: ['Damage logged.', 'Rerouting power.'], taunt: ['You are predictable.', 'Calculating your hiding spots…'] },
+  'Captain Vex': { hit: ['Bullseye! Did you see that?', 'Ha! Right on the nose!'], ouch: ['Hey! That was my good paint!', 'Okay, okay, lucky shot.'], taunt: ['Is that all you have got?', 'I could do this with my eyes closed.'] },
+  'Old Salt': { hit: ['Steady aim, like the old days.', 'Got one, by Neptune.'], ouch: ['Ooh, my old bones felt that.', 'She can take it, she can.'], taunt: ['Patience wins wars, young one.', 'I have sailed rougher seas than this.'] },
+  'Commodore Zed': { hit: ['Direct hit confirmed.', 'Enemy hull compromised.'], ouch: ['Damage control, report!', 'Minor hull damage. Continue.'], taunt: ['All units, maintain formation.', 'Your movements are being tracked.'] },
+  'Red Tide': { hit: ['Har har! Take that!', 'Yer timbers be shivered now!'], ouch: ['Arr! Me poor ship!', 'Ye will walk the plank for that!'], taunt: ['I smell gold on yer ships!', 'Yo ho ho, here I come!'] },
+};
+const botP = (name) => { const b = BOTS.find((x) => x.n === name) || BOTS[0]; return { ...b, ...(BOTX[b.n] || {}) }; };
 let lastBanter = 0;
 function botSay(seat, text) { const G = latest; if (!G || !G.players[seat]) return;
   if (mode === 'online' && NET.isHost) NET.send('all', text, G.players[seat].name, seat);
@@ -1219,8 +1227,11 @@ function botBanter(G) {
     else if (ev.t === 'elim' && G.players[ev.p].bot) { seat = ev.p; line = 'out'; }
     else if (ev.t === 'sunk' && G.players[ev.by].bot && Math.random() < 0.6) { seat = ev.by; line = 'sink'; }
     else if (ev.t === 'sunk' && G.players[ev.p].bot && Math.random() < 0.5) { seat = ev.p; line = 'lost'; }
-    if (seat >= 0) { lastBanter = Date.now(); botSay(seat, botP(G.players[seat].name)[line]); return; }
+    else if (ev.t === 'hit' && G.players[ev.by] && G.players[ev.by].bot && Math.random() < 0.3) { seat = ev.by; line = 'hit'; }
+    else if (ev.t === 'hit' && G.players[ev.p] && G.players[ev.p].bot && ev.by === me && Math.random() < 0.35) { seat = ev.p; line = 'ouch'; }
+    if (seat >= 0) { lastBanter = Date.now(); const l = botP(G.players[seat].name)[line]; botSay(seat, Array.isArray(l) ? l[Math.floor(Math.random() * l.length)] : l); return; }
   }
+  if (G.status === 'playing' && Math.random() < 0.12) { const bs = G.players.map((p, i) => i).filter((i) => G.players[i].bot && G.players[i].alive); if (bs.length) { const seat = bs[Math.floor(Math.random() * bs.length)], l = botP(G.players[seat].name).taunt; if (l) { lastBanter = Date.now(); botSay(seat, l[Math.floor(Math.random() * l.length)]); } } }
 }
 let botTimer = null;
 function afterPump() {
@@ -1442,11 +1453,12 @@ async function renderHangar() {
       body.appendChild(it); });
   } else if (htab === 'camo') {
     META.SKINS.forEach((k) => { const un = p.unlocked.skins.includes(k.id), ch = chFor({ skin: k.id });
-      const it = item({ title: k.n, sub: un ? (p.skin === k.id ? 'Painted on your fleet' : 'Tap to paint your fleet') : k.price ? 'Paint shop special' : k.camp ? 'Prize for finishing the campaign' : 'Prize for: ' + (ch ? ch.d : ''), left: swatch(k.id), tag: un ? (p.skin === k.id ? 'equipped' : 'owned') : k.price ? 'for sale' : 'locked', ok: un, on: p.skin === k.id, lock: !un && !k.price,
+      const it = item({ title: k.n, sub: un ? (p.skin === k.id ? 'Painted on your fleet' : 'Tap to paint your fleet') : k.price ? 'Paint shop special' : k.camp ? 'Prize for finishing the campaign' : k.pass ? 'Battle pass reward (tiers 10, 20, 30)' : 'Prize for: ' + (ch ? ch.d : ''), left: swatch(k.id), tag: un ? (p.skin === k.id ? 'equipped' : 'owned') : k.price ? 'for sale' : 'locked', ok: un, on: p.skin === k.id, lock: !un && !k.price,
         onClick: un ? () => { p.skin = k.id; SFX.click(); PROF.save(); showDemo(); renderHangar(); } : () => { SFX.click(); HV.show(HV.subj && HV.subj.kind === 'ship' ? HV.subj : HV.owned().find((x) => x.kind === 'ship'), k.id); $('#hview').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
       if (!un) it.classList.add('tryon');
       if (!un && k.price) { const b = el('button', 'buy', k.price + ' gold'); b.disabled = p.gold < k.price; b.style.justifySelf = 'start'; b.style.marginTop = '6px'; b.onclick = () => shopBuy('skin', k.id); it.querySelector('.tx').appendChild(b); }
       body.appendChild(it); });
+  } else if (htab === 'pass') { PASS.render(body);
   } else if (htab === 'daily') {
     const L = p.login || { streak: 0 }; body.appendChild(el('p', 'note', 'Login streak: day ' + L.streak + '. Come back daily for up to +140 merit. Missions reset at midnight.'));
     META.dailyState(p).forEach((m) => body.appendChild(item({ title: m.n, sub: m.cur + ' / ' + m.goal + ' · +' + META.DAILY_XP + ' merit', prog: m.cur / m.goal, tag: m.done ? 'done' : 'active', ok: m.done })));
@@ -1473,6 +1485,23 @@ $$('#htabs button').forEach((b) => b.addEventListener('click', () => { htab = b.
 $('#btnHangarClose').addEventListener('click', () => $('#hangar').classList.add('hide'));
 $('#meCard').addEventListener('click', () => { audioOn(); openHangar('record'); });
 
+/* ======================= BATTLE PASS (free, 30 tiers per season) ======================= */
+const PASS = { PER: 250,
+  TITLES: ['Sea Dog', 'Iron Captain', 'Wave Breaker', 'Storm Rider', 'Kraken Hunter', 'Legend of the Deep'],
+  tiers() { const out = []; let ti = 0; const camos = ['steelwolf', 'warpaint', 'aurora'];
+    for (let i = 1; i <= 30; i++) { if (i === 10 || i === 20 || i === 30) out.push({ k: 'skin', v: camos[i / 10 - 1] }); else if (i % 5 === 0) out.push({ k: 'title', v: this.TITLES[ti++] }); else if (i % 3 === 0) out.push({ k: 'merit', v: 100 + i * 5 }); else out.push({ k: 'gold', v: 80 + i * 10 }); } return out; },
+  f() { return 'bp_' + SEASON.id(); }, xp() { return PROF.p[this.f()] | 0; }, tier(x) { return Math.min(30, Math.floor((x == null ? this.xp() : x) / this.PER)); },
+  label(r) { return r.k === 'gold' ? r.v + ' gold' : r.k === 'merit' ? r.v + ' merit' : r.k === 'skin' ? META.SKINS.find((k) => k.id === r.v).n + ' camo' : 'Title: ' + r.v; },
+  add(n) { if (!(n > 0)) return; const p = PROF.p, f = this.f(), b = p[f] | 0, a = b + n; p[f] = a; const t0 = this.tier(b), t1 = this.tier(a), T = this.tiers(); const got = [];
+    for (let t = t0 + 1; t <= t1; t++) { const r = T[t - 1]; got.push(this.label(r)); if (r.k === 'gold') p.gold = (p.gold | 0) + r.v; else if (r.k === 'merit') p.xp += r.v; else if (r.k === 'skin') { if (!p.unlocked.skins.includes(r.v)) p.unlocked.skins.push(r.v); } else if (r.k === 'title') { p.titles = Array.isArray(p.titles) ? p.titles : []; if (!p.titles.includes(r.v)) p.titles.push(r.v); } }
+    PROF.save(); if (got.length) setTimeout(() => toast('Battle pass tier ' + t1 + '! ' + got.join(', '), '#ffc53d', 4500), 4200); },
+  render(body) { const x = this.xp(), t = this.tier(x), T = this.tiers(), p = PROF.p;
+    body.appendChild(el('p', 'note', SEASON.name() + ' pass · free for everyone · ' + SEASON.daysLeft() + ' days left. Earn pass points from every battle (the merit you earn) and the daily puzzle.'));
+    const it = item({ title: 'Tier ' + t + ' of 30', sub: t >= 30 ? 'Pass complete!' : (x % this.PER) + ' / ' + this.PER + ' to tier ' + (t + 1), prog: t >= 30 ? 1 : (x % this.PER) / this.PER }); body.appendChild(it);
+    if ((p.titles || []).length) { const sel = el('div', 'seg'); [''].concat(p.titles).forEach((v) => { const b = el('button', (p.title || '') === v ? 'on' : '', v || 'No title'); b.onclick = () => { p.title = v; PROF.save(); renderHangar(); }; sel.appendChild(b); }); body.appendChild(el('h3', 'slothead', 'Your title')); body.appendChild(sel); }
+    T.forEach((r, i) => { const got = i < t; const left = el('span', 'tagk' + (got ? ' ok' : ''), String(i + 1)); body.appendChild(item({ title: this.label(r), sub: got ? 'Unlocked' : 'Tier ' + (i + 1) + ' · ' + ((i + 1) * this.PER - x) + ' points to go', left, ok: got, tag: got ? 'got' : '' })); }); },
+};
+
 /* ======================= DAILY PUZZLE ======================= */
 const PUZ = { LIMIT: 30,
   day(d = new Date()) { return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); },
@@ -1489,7 +1518,7 @@ const PUZ = { LIMIT: 30,
     if (this.left(G) <= 0) { const G2 = JSON.parse(JSON.stringify(G)); G2.status = 'over'; G2.winner = 1; G2.last = []; setTimeout(() => receive(G2), 400); } },
   finish(G) { if (!G.puzzle || G.puzPaid) return; G.puzPaid = true; const P = G.players[0], solved = !G.players[1].alive, sunkSq = G.players[1].fleet.reduce((a, sh) => a + sh.cells.filter(([x, y]) => (G.shots[FR.key(x, y)] || {}).r === 'h').length, 0);
     const score = solved ? 100 - P.shots : sunkSq; const f = this.field(G.puzzle), first = PROF.p[f] == null;
-    if (first) { PROF.p[f] = score; PROF.p.gold = (PROF.p.gold | 0) + (solved ? 300 : 100); PROF.save(); }
+    if (first) { PROF.p[f] = score; PROF.p.gold = (PROF.p.gold | 0) + (solved ? 300 : 100); PROF.save(); PASS.add(solved ? 200 : 80); }
     setTimeout(() => toast((solved ? 'Puzzle solved in ' + P.shots + ' shells! Score ' + score : 'Out of shells: ' + sunkSq + ' squares hit. Score ' + score) + (first ? ' · +' + (solved ? 300 : 100) + ' gold' : ' · practice'), '#ffc53d', 5000), 1200); },
   async board(body) { body.appendChild(el('p', 'note', "Today's puzzle: same fleet layout for everyone, " + this.LIMIT + ' shells. Solved scores 100 minus shells used; unsolved scores squares hit. Only your first try counts.'));
     try { const f = this.field(), q = await BK.db.collection('profiles').orderBy(f, 'desc').limit(25).get(); if (htab !== 'board' || CUP.view !== 'puzzle') return;
@@ -1804,7 +1833,12 @@ function botGear(lvl, n = 4, pu = 3) {
   const lo = want.filter((w) => { const r = FR.reqFor(w); return !r || r.some((c) => classes.has(c)); }).slice(0, pu);
   return { ships, mods, kit: lo.filter((w) => !w.startsWith('p:')), air: lo.filter((w) => w.startsWith('p:')).map((w) => ({ id: w.slice(2), lvl: lvl === 2 ? 2 : 1 })) };
 }
-function botPlayer(i, name, lvl, n = 4, pu = 3) { return { captain: lvl ? ['hale', 'vos', 'reyes', 'kade'][Math.floor(Math.random() * 4)] : '', doctrine: lvl ? ['striker', 'ironclad', 'recon', 'raider'][Math.floor(Math.random() * 4)] : '', id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), rank: 0, ...botGear(lvl, n, pu) }; }
+const HEAT = { get() { try { return JSON.parse(store.get('fr-heat') || '{}'); } catch (e) { return {}; } },
+  note(G) { if (!G || !G.players[me] || G.players[me].bot) return; const h = this.get(), [ox, oy] = FR.origin(me); G.players[me].fleet.forEach((s) => s.cells.forEach(([x, y]) => { const k = G.q + ':' + (x - ox) + ',' + (y - oy); h[k] = Math.min(60, (h[k] || 0) + 1); }));
+    store.set('fr-heat', JSON.stringify(h)); },
+  forQ(q) { const h = this.get(), o = {}; Object.keys(h).forEach((k) => { if (k.startsWith(q + ':')) o[k] = h[k]; }); return o; } };
+function botPlayer(i, name, lvl, n = 4, pu = 3) { if (lvl >= 3) return { ...botPlayer0(i, name, 2, n, pu), lvl: 3, heat: HEAT.forQ(FR.Q) }; return botPlayer0(i, name, lvl, n, pu); }
+function botPlayer0(i, name, lvl, n = 4, pu = 3) { return { captain: lvl ? ['hale', 'vos', 'reyes', 'kade'][Math.floor(Math.random() * 4)] : '', doctrine: lvl ? ['striker', 'ironclad', 'recon', 'raider'][Math.floor(Math.random() * 4)] : '', id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), rank: 0, ...botGear(lvl, n, pu) }; }
 
 function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] : null; if (CM) TUT.active = false; else if (tut !== true) { if (!PROF.p.tutDone && !((PROF.p.stats || {}).games > 0)) { TUT.active = true; TUT.seen = new Set(); } else TUT.active = false; }
   if (PC.timeUp()) { toast('Daily play time is used up. See you tomorrow, Captain!', '#ffd23f', 4000); return; }
@@ -1837,8 +1871,8 @@ function finishGame(G) { if (REPLAY.on || WATCH.on) return; if (G.puzzle) { PUZ.
     if (first && m.skin && !p.unlocked.skins.includes(m.skin)) { p.unlocked.skins.push(m.skin); setTimeout(() => toast('Campaign complete! Admiralty ensign camo unlocked', '#ffc53d', 5000), 3500); }
     PROF.save(); setTimeout(() => toast('Mission cleared: +' + (first ? m.gold : Math.round(m.gold / 4)) + ' gold', '#ffc53d', 3500), 1500); } if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
   const P = G.players[me]; let rep = null;
-  if (P && !P.bot) { const mult = mode === 'local' ? [0.7, 1, 1.3][G.diff == null ? 1 : G.diff] : 1;
-    const r = META.recordGame(PROF.p, G, me, mode === 'online', mult); if (!r.dup) { PROF.p = r.p; PROF.save(); rep = r; CUP.award(G, r); SEASON.award(G); } }
+  if (P && !P.bot) { const mult = mode === 'local' ? [0.7, 1, 1.3, 1.6][G.diff == null ? 1 : G.diff] : 1;
+    const r = META.recordGame(PROF.p, G, me, mode === 'online', mult); if (!r.dup) { PROF.p = r.p; PROF.save(); rep = r; CUP.award(G, r); SEASON.award(G); PASS.add(r.total | 0); HEAT.note(G); } }
   showOver(G, rep);
 }
 function showOver(G, rep) {
@@ -2138,7 +2172,7 @@ const PCARD = {
       if (d) { const st = d.stats || {}; $('#pcRank').textContent = META.RANKS[META.rankOf(+d.xp || 0)].n + ' · ' + (+d.xp || 0) + ' merit'; $('#pcIns').innerHTML = META.insignia(META.rankOf(+d.xp || 0), 40);
         g.appendChild(this.stat(st.games | 0, 'battles')); g.appendChild(this.stat(st.wins | 0, 'victories')); g.appendChild(this.stat(st.games ? Math.round(100 * (st.wins | 0) / st.games) + '%' : '–', 'win rate'));
         g.appendChild(this.stat(st.sinks | 0, 'ships sunk')); g.appendChild(this.stat(st.shots ? Math.round(100 * (st.hits | 0) / st.shots) + '%' : '–', 'accuracy')); g.appendChild(this.stat(st.bestStreak | 0, 'best streak'));
-        $('#pcLine').textContent = (d.clan && d.clan.name ? 'Clan ' + d.clan.name + ' [' + d.clan.tag + '] · ' : '') + 'Flagship: ' + this.flagship(d) + (d.tag ? ' · Friend code ' + d.tag : ''); }
+        $('#pcLine').textContent = (d.title ? '« ' + d.title + ' » ' : '') + (d.clan && d.clan.name ? 'Clan ' + d.clan.name + ' [' + d.clan.tag + '] · ' : '') + 'Flagship: ' + this.flagship(d) + (d.tag ? ' · Friend code ' + d.tag : ''); }
       else $('#pcLine').textContent = 'Service record not available offline.';
     }
     this.acts();

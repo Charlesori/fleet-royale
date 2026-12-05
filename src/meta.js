@@ -53,6 +53,9 @@
     { id: 'carbon', n: 'Carbon fibre', base: '#1c1f24', cols: ['#2c3038', '#111316'], pat: 'digital', price: 1200 },
     { id: 'royal', n: 'Royal navy', base: '#2a1d5c', cols: ['#d9b44a', '#150e33'], pat: 'dazzle', price: 1600 },
     { id: 'neon', n: 'Neon strike', base: '#0b0f1a', cols: ['#29f0ff', '#ff3df2'], pat: 'lava', emis: true, glow: '#29f0ff', price: 2200 },
+    { id: 'steelwolf', n: 'Steel wolf', base: '#4a5866', cols: ['#2c3640', '#7d8c99', '#1b2128'], pat: 'digital', pass: 1 },
+    { id: 'warpaint', n: 'War paint', base: '#2a0f0c', cols: ['#c8361c', '#0d0605'], pat: 'tiger', pass: 1 },
+    { id: 'aurora', n: 'Aurora', base: '#081a1c', cols: ['#29f0b4', '#3d7bff'], pat: 'lava', emis: true, glow: '#29f0b4', pass: 1 },
     { id: 'admiralty', n: 'Admiralty ensign', base: '#0e2a4a', cols: ['#c9a13b', '#e9eef2'], pat: 'dazzle', metal: 1, camp: 1 },
     { id: 'chrome', n: 'Polished chrome', base: '#c9d1d9', cols: ['#ffffff', '#7d8a96'], pat: 'gold', metal: 1, price: 3000 },
   ];
