@@ -1,0 +1,17 @@
+# Poly Pizza models (license per model recorded in src/models/CREDITS.txt after review)
+https://static.poly.pizza/2f8b36b2-5262-48c1-92cf-b095c12bc44b.glb lowpoly_battleship
+https://static.poly.pizza/42011511-7595-4006-9523-68b12a1c2735.glb simple_battleship
+https://static.poly.pizza/3b5c82a5-b06e-4408-9db9-0d953ca1028a.glb military_boat
+https://static.poly.pizza/7b382eab-b8b5-4b7b-bb82-f080438d29a9.glb ship_5n3
+https://static.poly.pizza/fd3a137f-c253-48fc-95d0-c40bb3ce4dcc.glb submarine_a
+https://static.poly.pizza/f3d557d4-09bd-4058-b5f5-980e922e2d37.glb submarine_b
+https://static.poly.pizza/8715e177-cedb-4413-90f2-5d71e5f02463.glb submarine_c
+https://static.poly.pizza/19d58465-dafb-4df0-a3b8-b0500bd9ed4b.glb jet_a
+https://static.poly.pizza/1c71e45e-fc1c-49c9-8cd4-917900b1cfd8.glb jet_b
+https://static.poly.pizza/fd29b917-dada-4982-92e0-f812d71f0afe.glb jet_c
+https://static.poly.pizza/cda2ef4d-a255-4626-937e-8097ce453b0c.glb jet_d
+https://static.poly.pizza/cc00d785-e53a-4e6b-892e-0bbfd62b95fa.glb fighter_cc0
+https://static.poly.pizza/d3be0c96-331a-4426-8814-fa027f6c8db0.glb aeroplane
+https://static.poly.pizza/908a29de-a70c-467a-ad90-0348e0a5e1cb.glb missile
+https://static.poly.pizza/6f3cef79-867c-4b3c-9d97-346e465e4079.glb helicopter
+https://static.poly.pizza/e05fe724-a3b2-455d-a644-40cfb4bdd11e.glb ship_pd
