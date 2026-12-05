@@ -83,6 +83,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   </div>
 </div>
 <div id="toast"></div>
+<div id="clipBox" class="hide"><div class="pc-in"><b style="font:400 22px 'Black Ops One',sans-serif">Battle highlights</b><video id="clipVid" playsinline controls loop style="width:100%;max-height:58vh;border-radius:6px;margin:10px 0;background:#000"></video><div class="row"><button class="btn" id="clipX">Close</button><button class="btn pri" id="clipShare">Share</button></div></div></div>
 <div id="truceBar" class="hide"><span id="tbTxt"></span><button class="buy" id="tbYes">Accept</button><button class="vb" id="tbNo">Decline</button></div>
 <div id="replayBar" class="hide"><span id="rpInfo">Replay</span><button class="vb" id="rpFast">Fast ×3</button><button class="vb" id="rpStop">Exit replay</button></div>
 <div id="pcard" class="hide"><div class="pc-in">
@@ -318,6 +319,7 @@ details ul{padding-left:18px;margin:8px 0}
     <div class="stats" id="oStats"></div>
     <div id="merit" class="merit"></div>
     <div class="row"><button class="btn" id="btnView">View sea</button><button class="btn pri" id="btnAgain">Play again</button></div>
+    <button class="btn hide" id="btnClip">Battle highlights</button>
     <button class="btn" id="btnReplay">Watch replay</button>
     <button class="btn" id="btnHome">Main menu</button>
   </div>
@@ -409,6 +411,7 @@ input,select{border-radius:6px;background:#161913;border:1px solid #474a3e}
 .emote{position:fixed;z-index:16;font-size:52px;pointer-events:none;animation:emo 2.2s ease-out forwards;filter:drop-shadow(0 4px 8px #000a)}
 .wb.abil{border-color:#d9a03a}.wb.abil em{color:#e0b04a}
 .emotes{display:flex;gap:6px;flex-wrap:wrap}.emotes .emo{flex:1 1 10%;height:44px;font-size:24px;border-radius:6px;border:1px solid #474a3e;background:linear-gradient(#3a3e33,#272a22)}
+#clipBox{position:fixed;inset:0;z-index:16;display:grid;place-items:center;background:#000a;padding:16px}#clipBox.hide{display:none}
 #truceBar{position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 250px);display:flex;gap:8px;align-items:center;background:linear-gradient(#1f3346f2,#14202cf2);border:1px solid #8fd3e8;border-radius:6px;padding:8px 10px;white-space:nowrap}#truceBar span{font-size:15px;color:#cfeaf5;padding:0 4px}
 #replayBar{position:fixed;z-index:8;left:50%;transform:translateX(-50%);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 10px);display:flex;gap:8px;align-items:center;background:linear-gradient(#2a2e26f0,#181b15f0);border:1px solid #474a3e;border-radius:6px;padding:8px 10px;white-space:nowrap}#replayBar span{font-size:14px;color:#e0b04a;padding:0 6px}
 .bty{font:400 10px 'Black Ops One',sans-serif;background:#c8361c;color:#fff;border-radius:3px;padding:2px 4px;letter-spacing:.5px}

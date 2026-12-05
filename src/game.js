@@ -933,7 +933,28 @@ function toast(msg, big, ms = 2200) { const d = document.createElement('div'); d
 /* ---------- Cinematics ---------- */
 let skipCine = false;
 const waitSkip = (ms) => new Promise((r) => { const t0 = performance.now(); const iv = setInterval(() => { if (skipCine || performance.now() - t0 >= ms) { clearInterval(iv); r(); } }, 50); });
-async function cinematic(center, ms, slow, title, sub, color) {
+/* ---------- Highlight clips: the game films sinkings, knockouts and betrayals into one reel per battle ---------- */
+const CLIP = { rec: null, chunks: [], blob: null, url: '', gid: null, n: 0, stopT: null,
+  ok() { return !!(window.MediaRecorder && renderer.domElement.captureStream) && store.get('fr-clips') !== 'off'; },
+  mark(G, secs, why) { if (!this.ok() || REPLAY.on || WATCH.on || !G) return; try {
+      if (this.gid !== G.gid) this.reset(G.gid);
+      if (!this.rec) { const st = renderer.domElement.captureStream(30); const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+        this.rec = new MediaRecorder(st, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : { videoBitsPerSecond: 2500000 }); this.rec.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data); }; this.rec.start(500); }
+      else if (this.rec.state === 'paused') this.rec.resume();
+      this.n++; clearTimeout(this.stopT); this.stopT = setTimeout(() => { if (this.rec && this.rec.state === 'recording') this.rec.pause(); }, (secs || 5) * 1000);
+    } catch (e) {} },
+  reset(gid) { try { if (this.rec && this.rec.state !== 'inactive') this.rec.stop(); } catch (e) {} this.rec = null; this.chunks = []; this.blob = null; if (this.url) URL.revokeObjectURL(this.url); this.url = ''; this.n = 0; this.gid = gid; },
+  async finish() { if (!this.rec) return null; clearTimeout(this.stopT); const r = this.rec; this.rec = null;
+    await new Promise((res) => { r.onstop = res; try { if (r.state === 'paused') r.resume(); r.stop(); } catch (e) { res(); } });
+    if (!this.chunks.length) return null; this.blob = new Blob(this.chunks, { type: (r.mimeType || 'video/webm').split(';')[0] }); this.url = URL.createObjectURL(this.blob); return this.blob; },
+  show() { if (!this.url) return; $('#clipVid').src = this.url; $('#clipBox').classList.remove('hide'); $('#clipVid').play().catch(() => {}); },
+  async share() { if (!this.blob) return; const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(this.blob); });
+    const P = window.Capacitor && window.Capacitor.Plugins, FS = P && P.Filesystem, SH = P && P.Share;
+    try { if (FS && SH) { const w = await FS.writeFile({ path: 'fleet-royale-highlights.webm', data: b64, directory: 'CACHE' }); await SH.share({ title: 'Fleet Royale highlights', text: 'My Fleet Royale battle highlights!', files: [w.uri], dialogTitle: 'Share highlights' }); return; }
+      const f = new File([this.blob], 'fleet-royale-highlights.webm', { type: this.blob.type }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Fleet Royale highlights' }); return; }
+      const a = document.createElement('a'); a.href = this.url; a.download = 'fleet-royale-highlights.webm'; a.click(); } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('Could not share the clip'); } },
+};
+async function cinematic(center, ms, slow, title, sub, color) { CLIP.mark(latest, Math.min(7, ms / 1000 + 1), 'cine');
   const save = { ...camGoal }; cine = true; skipCine = false;
   Object.assign(camGoal, { tx: center.x, tz: center.z, r: 5.2, phi: 1.12, theta: camGoal.theta + 0.5 });
   if (title) { $('#cineT').textContent = title; $('#cineT').style.color = color || '#fff'; $('#cineS').textContent = sub || ''; $('#cine').classList.add('on'); document.body.classList.add('cining'); }
@@ -1035,10 +1056,10 @@ async function playEvents(evs, G, prev) {
       const vis = shipMeshes.has(ev.by + '-0') || shipMeshes.has(ev.by + '-1') || shipMeshes.has(ev.by + '-2') || shipMeshes.has(ev.by + '-3');
       const from = vis ? await fireFrom(prev, ev.by, to) : launchPoint(prev, ev.by); const d = from.distanceTo(to);
       if (!vis) { flash(from, 3); explodeMuzzle(from); } SFX.at(from).cannon(); const dur = 0.75 + d * 0.045; SFX.at(to).whistle(dur); await fly(from, to, dur, 2 + d * 0.35); }
-    else if (ev.t === 'air') { toast(nm(ev.by) + ' calls an airstrike'); CALL.fire(ev, 'air'); await airFly(ev); }
+    else if (ev.t === 'air') { toast(nm(ev.by) + ' calls an airstrike'); CALL.fire(ev, 'air'); if (ev.by === me) CLIP.mark(G, 5); await airFly(ev); }
     else if (ev.t === 'cluster') { toast(nm(ev.by) + ' drops a cluster bomb'); CALL.fire(ev, 'cluster'); const from = launchPoint(prev, ev.by), c = cell(ev.x + 0.5, ev.y + 0.5); c.y = 1.2; SFX.cannon(); SFX.whistle(1.1); await fly(from, c, 1.1, 3);
       for (let i = 0; i < 30; i++) FX.spawn(1, c.clone(), V(rand(-2, 2), rand(-1, 1), rand(-2, 2)), 0.5, 0.12); }
-    else if (ev.t === 'thunder') { toast(nm(ev.by) + ' unleashes a thunder strike', '#ff7a2f'); CALL.fire(ev, 'thunder'); SFX.missile(); setTimeout(() => SFX.missile(), 250);
+    else if (ev.t === 'thunder') { toast(nm(ev.by) + ' unleashes a thunder strike', '#ff7a2f'); CALL.fire(ev, 'thunder'); CLIP.mark(G, 5); SFX.missile(); setTimeout(() => SFX.missile(), 250);
       const cs = ev.cells.length ? ev.cells : [[ev.x, ev.y]]; await Promise.all(cs.slice(0, 5).map(([x, y], i) => wait(i * 140).then(() => { const to = cell(x, y); to.y = 0.15; const from = to.clone().add(V(rand(-6, 6), 14, rand(-6, 6))); return fly(from, to, 0.9, 0.5); }))); }
     else if (ev.t === 'torpedo') { toast(nm(ev.by) + ' fires a torpedo'); CALL.fire(ev, 'torpedo'); const [dx, dy] = { e: [1, 0], w: [-1, 0], s: [0, 1], n: [0, -1] }[ev.dir] || [1, 0];
       let last = ev.path[0]; for (let j = ei + 1; j < evs.length && (evs[j].t === 'hit' || evs[j].t === 'miss' || evs[j].t === 'sunk' || evs[j].t === 'elim'); j++) if (evs[j].t === 'hit' || evs[j].t === 'miss') last = [evs[j].x, evs[j].y];
@@ -1061,7 +1082,7 @@ async function playEvents(evs, G, prev) {
     else if (ev.t === 'offer') { toast(nm(ev.from) + ' offers ' + (ev.to === me ? 'you' : nm(ev.to)) + ' a truce', '#8fd3e8', 2400); SFX.radio(); }
     else if (ev.t === 'pact') { toast(nm(ev.a) + ' and ' + nm(ev.b) + ' signed a truce', '#8fd3e8', 2600); SFX.notes([523, 659], 'triangle', 0.1, 0.12); }
     else if (ev.t === 'decline') { toast(nm(ev.to) + ' refused the truce', '#cfd8e3', 2000); }
-    else if (ev.t === 'betray') { toast('BETRAYAL! ' + nm(ev.by) + ' broke the truce with ' + (ev.p === me ? 'you' : nm(ev.p)), '#ff5a3d', 3200); SFX.boom(0.6); buzz([100, 60, 100]); }
+    else if (ev.t === 'betray') { CLIP.mark(G, 4); toast('BETRAYAL! ' + nm(ev.by) + ' broke the truce with ' + (ev.p === me ? 'you' : nm(ev.p)), '#ff5a3d', 3200); SFX.boom(0.6); buzz([100, 60, 100]); }
     else if (ev.t === 'pactend') { toast('Only allies remain: all truces are off!', '#ff8a3d', 3000); }
     else if (ev.t === 'event') { const E = { fog: ['Fog bank rolls in', 'Radar and drones are blind for 2 rounds'], squall: ['Squall!', 'Rough seas: shells may drift one square for 2 rounds'], whirlpool: ['Whirlpool!', 'The current exposes one ship square of every fleet'], supply: ['Supply drop', 'Every fleet gets +2 energy'] }[ev.k] || ['Sea event', ''];
       SFX.notes([330, 262, 196], 'sawtooth', 0.1, 0.14); toast(E[0], '#8fd3e8', 2600); setTimeout(() => toast(E[1], '#cfd8e3', 3200), 600); applyEventFx(ev.k, true); await wait(900); }
@@ -1874,12 +1895,13 @@ $('#btnMenu').addEventListener('click', () => leaveGame());
 function leaveGame() { if (evFx) applyEventFx(null, false); WX.set(WX.pref()); if (mode === 'online') NET.leave(); resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
   Object.assign(camGoal, { tx: 0, tz: 0, r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); }
 $('#btnHome').addEventListener('click', leaveGame);
-$('#btnReplay').addEventListener('click', () => REPLAY.start()); $('#rpStop').addEventListener('click', () => { if (WATCH.on) WATCH.stop(); else REPLAY.stop(); }); $('#rpFast').addEventListener('click', () => { REPLAY.fast = !REPLAY.fast; $('#rpFast').textContent = REPLAY.fast ? 'Normal speed' : 'Fast ×3'; });
+$('#btnReplay').addEventListener('click', () => REPLAY.start());
+$('#btnClip').addEventListener('click', () => CLIP.show()); $('#clipShare').addEventListener('click', () => CLIP.share()); $('#clipX').addEventListener('click', () => { $('#clipVid').pause(); $('#clipBox').classList.add('hide'); }); $('#rpStop').addEventListener('click', () => { if (WATCH.on) WATCH.stop(); else REPLAY.stop(); }); $('#rpFast').addEventListener('click', () => { REPLAY.fast = !REPLAY.fast; $('#rpFast').textContent = REPLAY.fast ? 'Normal speed' : 'Fast ×3'; });
 $('#btnView').addEventListener('click', () => { show(null); viewAll(); });
 $('#btnAgain').addEventListener('click', () => { if (latest && latest.puzzle) { PUZ.start(); return; } if (mode === 'local' && latest && latest.camp != null) { const c = latest.camp, nx = latest.winner === me && c + 1 < CAMP.length && c + 1 <= campDone() ? c + 1 : c; startLocal({ camp: nx }); } else if (mode === 'local') startLocal(); else if (mode === 'online' && NET.isHost) NET.rematch(); else leaveGame(); });
 
 const iWon = (G) => G.winner === me || !!(G.teams && G.winTeam != null && G.teams[me] === G.winTeam);
-function finishGame(G) { if (REPLAY.on || WATCH.on) return; if (G.puzzle) { PUZ.finish(G); setTimeout(() => { showOver(G, null); const ok = !G.players[1].alive; $('#oTitle').textContent = ok ? 'PUZZLE SOLVED' : 'OUT OF SHELLS'; $('#oSub').textContent = ok ? 'Solved in ' + G.players[0].shots + ' shells. Compare scores in Hangar > Leaderboard > Puzzle.' : 'Try again tomorrow, or practise now.'; }, 1500); return; } if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
+function finishGame(G) { if (REPLAY.on || WATCH.on) return; CLIP.finish().then((b) => { $('#btnClip').classList.toggle('hide', !b); }); if (G.puzzle) { PUZ.finish(G); setTimeout(() => { showOver(G, null); const ok = !G.players[1].alive; $('#oTitle').textContent = ok ? 'PUZZLE SOLVED' : 'OUT OF SHELLS'; $('#oSub').textContent = ok ? 'Solved in ' + G.players[0].shots + ' shells. Compare scores in Hangar > Leaderboard > Puzzle.' : 'Try again tomorrow, or practise now.'; }, 1500); return; } if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
     if (first) p.camp = G.camp + 1; p.gold = (p.gold | 0) + (first ? m.gold : Math.round(m.gold / 4));
     if (first && m.skin && !p.unlocked.skins.includes(m.skin)) { p.unlocked.skins.push(m.skin); setTimeout(() => toast('Campaign complete! Admiralty ensign camo unlocked', '#ffc53d', 5000), 3500); }
     PROF.save(); setTimeout(() => toast('Mission cleared: +' + (first ? m.gold : Math.round(m.gold / 4)) + ' gold', '#ffc53d', 3500), 1500); } if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
@@ -2347,5 +2369,5 @@ renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); SEASON.claim(); setInterval(() => CUP.note(), 600000); })();
 if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
-window.__fr = { get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__fr = { get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
