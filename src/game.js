@@ -1284,6 +1284,19 @@ function endPlacement() { placing = null; shipMeshes.forEach((g) => shipGroup.re
 
 /* ======================= BACKEND ======================= */
 const BK = { kind: null, db: null, uid: null, canWrite: null };
+// Firestore cannot store a list directly inside a list (ship squares, reef positions). Pack those as text on save and unpack on load.
+const NEST = {
+  plain: (o) => o && typeof o === 'object' && (Object.getPrototypeOf(o) === Object.prototype || Object.getPrototypeOf(o) === null),
+  enc(v) { if (Array.isArray(v)) { if (v.some((x) => Array.isArray(x))) return { __nested: JSON.stringify(v) }; return v.map((x) => NEST.enc(x)); }
+    if (NEST.plain(v)) { const o = {}; for (const k of Object.keys(v)) o[k] = NEST.enc(v[k]); return o; } return v; },
+  dec(v) { if (Array.isArray(v)) return v.map((x) => NEST.dec(x)); if (NEST.plain(v)) { const ks = Object.keys(v); if (ks.length === 1 && ks[0] === '__nested' && typeof v.__nested === 'string') { try { return JSON.parse(v.__nested); } catch (e) { return []; } }
+    const o = {}; for (const k of ks) o[k] = NEST.dec(v[k]); return o; } return v; },
+};
+function patchNested() { const F = window.firebase && firebase.firestore; if (!F || F.__nestPatched) return; F.__nestPatched = true;
+  const DR = F.DocumentReference && F.DocumentReference.prototype, CR = F.CollectionReference && F.CollectionReference.prototype, DS = F.DocumentSnapshot && F.DocumentSnapshot.prototype, QS = F.QueryDocumentSnapshot && F.QueryDocumentSnapshot.prototype;
+  if (DR) { const set0 = DR.set, upd0 = DR.update; DR.set = function (d, o) { return set0.call(this, NEST.enc(d), o); }; DR.update = function (d, ...r) { return typeof d === 'object' ? upd0.call(this, NEST.enc(d), ...r) : upd0.call(this, d, ...r); }; }
+  if (CR) { const add0 = CR.add; CR.add = function (d) { return add0.call(this, NEST.enc(d)); }; }
+  [DS, QS].forEach((P) => { if (P && P.data && !P.__nest) { const d0 = P.data; P.data = function (...a) { const v = d0.apply(this, a); return v == null ? v : NEST.dec(v); }; P.__nest = true; } }); }
 async function initBackend() {
   try {
     if (typeof claude !== 'undefined' && claude.use) {
@@ -1297,7 +1310,7 @@ async function initBackend() {
       const auth = firebase.auth();
       const user = await new Promise((res) => { const un = auth.onAuthStateChanged((u) => { un(); res(u); }); });
       const u = user || (await auth.signInAnonymously()).user;
-      Object.assign(BK, { kind: 'firebase', db: firebase.firestore(), uid: u.uid });
+      patchNested(); Object.assign(BK, { kind: 'firebase', db: firebase.firestore(), uid: u.uid });
     }
   } catch (e) { console.warn('Firebase unavailable', e); }
 }
