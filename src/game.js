@@ -967,6 +967,25 @@ function torpedoRun(from, to, dur) {
     tween(dur, (k) => { p.lerpVectors(from, to, k); p.y = 0.02; g.position.copy(p); SMOKE.spawn(3, p.clone(), V(rand(-.3, .3), rand(.3, .9), rand(-.3, .3)), 0.6, 0.12); }, () => { scene.remove(g); res(); }); });
 }
 
+/* ---------- Battle callouts: attacker and target hear different alerts ---------- */
+const CALL = {
+  atk: { air: ['Bombs away!', 'Wings are hot. Bombs away!', 'Airstrike inbound. Weapons free!'], cluster: ['Cluster munitions away!', 'Fire for effect!'], thunder: ['Missiles away! Thunder strike inbound!', 'Fox three. Missiles away!'],
+    torpedo: ['Torpedo away!', 'Fire one! Fish in the water!', 'Torpedo running hot and straight!'], sortie: ['Launching aircraft!', 'Wheels up. Good hunting!'] },
+  def: { air: ['Air raid! Airstrike incoming!', 'Enemy aircraft overhead. Take cover!'], cluster: ['Incoming! Cluster bombs!', 'Take cover! Incoming fire!'], thunder: ['Missile alert! Brace, brace, brace!', 'Incoming missiles! All hands brace!'],
+    torpedo: ['Torpedo in the water! Brace for impact!', 'Torpedo inbound! All hands, brace for impact!'], sortie: ['Enemy bombers inbound! Take cover!', 'Bandits overhead!'] },
+  on() { return store.get('fr-callouts') !== 'off'; },
+  pick(a) { return a[Math.floor(Math.random() * a.length)]; },
+  siren() { if (!SFX.ok()) return; const c = SFX.ctx, t = c.currentTime, o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 1800; [o, o2].forEach((x, i) => { const fr = x.frequency, m = i ? 1.005 : 1;
+      fr.setValueAtTime(260 * m, t); fr.linearRampToValueAtTime(620 * m, t + 1.0); fr.linearRampToValueAtTime(420 * m, t + 1.6); fr.linearRampToValueAtTime(640 * m, t + 2.5); fr.linearRampToValueAtTime(250 * m, t + 3.4); x.connect(f); x.start(t); x.stop(t + 3.5); });
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.11, t + 0.4); g.gain.setValueAtTime(0.11, t + 2.8); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.45); f.connect(g); SFX.out(g, 0.5); },
+  klaxon() { if (!SFX.ok()) return; const t = SFX.ctx.currentTime; for (let i = 0; i < 3; i++) { SFX.tone(t + i * 0.7, 'square', 180, 300, 0.45, 0.02, 0.09, 0.5, 0.35); SFX.tone(t + i * 0.7, 'sawtooth', 182, 302, 0.45, 0.02, 0.05, 0.5, 0.35); } },
+  say(line) { if (store.get('fr-tts') === 'off') { return; } SFX.speak(line).catch(() => {}); },
+  fire(ev, kind) { if (!this.on() || ev.by == null) return; const cells = ev.cells || ev.path || [[ev.x, ev.y]]; const target = cells.some(([x, y]) => FR.zoneOf(x, y) === me) && ev.by !== me;
+    if (ev.by === me) { const line = this.pick(this.atk[kind]); toast(line, '#ffc53d', 1800); this.say(line); }
+    else if (target) { const line = this.pick(this.def[kind]); if (kind === 'torpedo') this.klaxon(); else this.siren(); buzz([200, 100, 200, 100, 400]);
+      toast(line.split('!')[0].toUpperCase() + '!', '#ff5a3d', 2600); this.say(line); } },
+};
 async function playEvents(evs, G, prev) {
   hideAim();
   const nm = (p) => G.players[p].name;
@@ -976,12 +995,12 @@ async function playEvents(evs, G, prev) {
       const vis = shipMeshes.has(ev.by + '-0') || shipMeshes.has(ev.by + '-1') || shipMeshes.has(ev.by + '-2') || shipMeshes.has(ev.by + '-3');
       const from = vis ? await fireFrom(prev, ev.by, to) : launchPoint(prev, ev.by); const d = from.distanceTo(to);
       if (!vis) { flash(from, 3); explodeMuzzle(from); } SFX.at(from).cannon(); const dur = 0.75 + d * 0.045; SFX.at(to).whistle(dur); await fly(from, to, dur, 2 + d * 0.35); }
-    else if (ev.t === 'air') { toast(nm(ev.by) + ' calls an airstrike'); await airFly(ev); }
-    else if (ev.t === 'cluster') { toast(nm(ev.by) + ' drops a cluster bomb'); const from = launchPoint(prev, ev.by), c = cell(ev.x + 0.5, ev.y + 0.5); c.y = 1.2; SFX.cannon(); SFX.whistle(1.1); await fly(from, c, 1.1, 3);
+    else if (ev.t === 'air') { toast(nm(ev.by) + ' calls an airstrike'); CALL.fire(ev, 'air'); await airFly(ev); }
+    else if (ev.t === 'cluster') { toast(nm(ev.by) + ' drops a cluster bomb'); CALL.fire(ev, 'cluster'); const from = launchPoint(prev, ev.by), c = cell(ev.x + 0.5, ev.y + 0.5); c.y = 1.2; SFX.cannon(); SFX.whistle(1.1); await fly(from, c, 1.1, 3);
       for (let i = 0; i < 30; i++) FX.spawn(1, c.clone(), V(rand(-2, 2), rand(-1, 1), rand(-2, 2)), 0.5, 0.12); }
-    else if (ev.t === 'thunder') { toast(nm(ev.by) + ' unleashes a thunder strike', '#ff7a2f'); SFX.missile(); setTimeout(() => SFX.missile(), 250);
+    else if (ev.t === 'thunder') { toast(nm(ev.by) + ' unleashes a thunder strike', '#ff7a2f'); CALL.fire(ev, 'thunder'); SFX.missile(); setTimeout(() => SFX.missile(), 250);
       const cs = ev.cells.length ? ev.cells : [[ev.x, ev.y]]; await Promise.all(cs.slice(0, 5).map(([x, y], i) => wait(i * 140).then(() => { const to = cell(x, y); to.y = 0.15; const from = to.clone().add(V(rand(-6, 6), 14, rand(-6, 6))); return fly(from, to, 0.9, 0.5); }))); }
-    else if (ev.t === 'torpedo') { toast(nm(ev.by) + ' fires a torpedo'); const [dx, dy] = { e: [1, 0], w: [-1, 0], s: [0, 1], n: [0, -1] }[ev.dir] || [1, 0];
+    else if (ev.t === 'torpedo') { toast(nm(ev.by) + ' fires a torpedo'); CALL.fire(ev, 'torpedo'); const [dx, dy] = { e: [1, 0], w: [-1, 0], s: [0, 1], n: [0, -1] }[ev.dir] || [1, 0];
       let last = ev.path[0]; for (let j = ei + 1; j < evs.length && (evs[j].t === 'hit' || evs[j].t === 'miss' || evs[j].t === 'sunk' || evs[j].t === 'elim'); j++) if (evs[j].t === 'hit' || evs[j].t === 'miss') last = [evs[j].x, evs[j].y];
       const from = cell(ev.path[0][0] - dx * 1.5, ev.path[0][1] - dy * 1.5), to = cell(last[0], last[1]); if (!SFX.at(from).sample('torpedo', { gain: 0.9 })) SFX.splash(); await torpedoRun(from, to, 0.5 + from.distanceTo(to) * 0.18); }
     else if (ev.t === 'spread') { toast('Fire spreads across the hull', '#ff7a2f', 1400); }
@@ -1023,7 +1042,7 @@ async function playEvents(evs, G, prev) {
       SFX.cannon(); toast(nm(ev.p) + "'s flak shot down a bomb", FR.COLORS[ev.p], 1500); }
     else if (ev.t === 'autorepair') { const c = cell(ev.x, ev.y); SFX.notes([523, 659, 784], 'sine', 0.08, 0.1); for (let i = 0; i < 30; i++) FX.spawn(5, V(c.x, 0.3, c.z), V(rand(-1, 1), rand(1, 2.5), rand(-1, 1)), 0.9, 0.12);
       toast(ev.p === me ? 'Your damage crew patched the hull' : nm(ev.p) + "'s crew repaired a ship", false, 1500); await wait(400); }
-    else if (ev.t === 'sortie') { const A = FR.AIRCRAFT[ev.plane]; toast(nm(ev.by) + ' launches the ' + A.n, FR.COLORS[ev.by], 1800); await planeRun(prev, ev, A); }
+    else if (ev.t === 'sortie') { const A = FR.AIRCRAFT[ev.plane]; if (['dive', 'carpet'].includes(A.kind)) CALL.fire(ev, 'sortie'); toast(nm(ev.by) + ' launches the ' + A.n, FR.COLORS[ev.by], 1800); await planeRun(prev, ev, A); }
     else if (ev.t === 'cap') { const c = cell(ev.x, ev.y); for (let i = 0; i < 30; i++) FX.spawn(1, V(c.x + rand(-1, 1), rand(2.5, 4), c.z + rand(-1, 1)), V(rand(-3, 3), rand(-1, 2), rand(-3, 3)), 0.5, 0.1);
       fireball(V(c.x, 3, c.z), 0.5); SFX.at(c).jet(1.2); toast(nm(ev.p) + "'s Hornets shot down a bomber", FR.COLORS[ev.p], 1600); }
     else if (ev.t === 'sonobuoy') { G.players.forEach((P, z) => { if (z !== ev.by && P.alive) { const c = zoneCenter(z); ring(c, 0xffd23f, 5, 1.4, 0.6, 0.16); } }); SFX.ping();
@@ -1572,6 +1591,7 @@ const segBind = (sel, cur, keyName, set) => $$(sel + ' button').forEach((b) => {
 segBind('#fleetN', fleetN, 'fr-fleetn', (v) => (fleetN = v)); segBind('#puN', puN, 'fr-pu', (v) => (puN = v));
 const SIZE_N = { 8: 'Quick 8×8', 10: 'Long 10×10', 12: 'Epic 12×12' };
 $$('#seaSize button').forEach((b) => { b.classList.toggle('on', +b.dataset.n === seaQ); b.addEventListener('click', () => { seaQ = +b.dataset.n; store.set('fr-sea', seaQ); $$('#seaSize button').forEach((q) => q.classList.toggle('on', q === b)); }); });
+$$('#callSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-callouts') || 'on')); b.addEventListener('click', () => { store.set('fr-callouts', b.dataset.n); $$('#callSel button').forEach((q) => q.classList.toggle('on', q === b)); if (b.dataset.n === 'on') { audioOn(); CALL.siren(); } }); });
 $$('#reefSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-reefs') || 'on')); b.addEventListener('click', () => { store.set('fr-reefs', b.dataset.n); $$('#reefSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#wxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-wx') || 'dusk')); b.addEventListener('click', () => { store.set('fr-wx', b.dataset.n); $$('#wxSel button').forEach((q) => q.classList.toggle('on', q === b)); if (mode === 'home') WX.set(WX.pref()); }); });
 $$('#botCount button').forEach((b) => b.addEventListener('click', () => { botN = +b.dataset.n; $$('#botCount button').forEach((q) => q.classList.toggle('on', q === b)); }));
