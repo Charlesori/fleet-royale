@@ -194,12 +194,7 @@ details ul{padding-left:18px;margin:8px 0}
       <div><label style="margin-bottom:6px">Power-ups</label><div class="seg" id="puN"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div></div>
     </div>
     <div><label style="margin-bottom:6px">Battle size</label><div class="seg" id="seaSize"><button data-n="8" class="on">Quick 8×8</button><button data-n="10">Long 10×10</button><button data-n="12">Epic 12×12</button></div></div>
-    <div><label style="margin-bottom:6px">Language</label><div class="seg" id="langSel"><button data-n="en">English</button><button data-n="af">Afrikaans</button></div></div>
-    <div><label style="margin-bottom:6px">Colour-blind mode</label><div class="seg" id="cbSel"><button data-n="off">Off</button><button data-n="on">On (shapes + safe colours)</button></div></div>
-    <div><label style="margin-bottom:6px">Battle callouts and alarms</label><div class="seg" id="callSel"><button data-n="on">On</button><button data-n="off">Off</button></div></div>
-    <div><label style="margin-bottom:6px">Islands and reefs</label><div class="seg" id="reefSel"><button data-n="on">On</button><button data-n="off">Off</button></div></div>
-    <div><label style="margin-bottom:6px">Weather</label><div class="seg" id="wxSel"><button data-n="dusk">Dusk</button><button data-n="day">Day</button><button data-n="night">Night</button><button data-n="storm">Storm</button><button data-n="random">Random</button></div></div>
-    <div><label style="margin-bottom:6px">Graphics</label><div class="seg" id="gfx"><button data-n="hi">High (glow, shadows)</button><button data-n="lo">Fast (older phones)</button></div></div>
+    <button class="btn" id="btnSettings">Settings</button>
     <button class="btn pri" id="btnBots">Battle bots</button>
     <div class="row"><button class="btn" id="btnCamp">Campaign</button><button class="btn" id="btnTut">Tutorial</button></div>
     <button class="btn pri alt" id="btnQuick">Quick match online</button>
@@ -212,9 +207,6 @@ details ul{padding-left:18px;margin:8px 0}
     <p class="note" id="dailyNote"></p>
     <p class="note" id="cupNote" style="color:#e0b04a"></p>
     <p class="note" id="pcNote"></p>
-    <button class="btn hide" id="btnGoogle" style="height:42px;font-size:14px">Back up account with Google</button>
-    <p class="note hide" id="gNote"></p>
-    <button class="btn" id="btnParent" style="height:42px;font-size:14px">Parent controls</button>
     <p class="ver" id="ver"></p>
     <details><summary>How to play</summary><ul>
       <li>The sea is split into four zones, one per fleet. Your ships hide in yours.</li>
@@ -252,6 +244,9 @@ details ul{padding-left:18px;margin:8px 0}
     <h3 class="slothead">Power-ups · <span id="puc"></span></h3>
     <p class="note">Each power-up works only while the ship that carries it is afloat.</p>
     <div id="prepPU" class="ilist"></div>
+    <h3 class="slothead">Your captain</h3>
+    <p class="note">Each captain brings one special ability you can use once per battle. It is free and does not end your turn.</p>
+    <div id="prepCap" class="ilist"></div>
     <h3 class="slothead">Fleet class</h3>
     <p class="note">Pick one doctrine for this battle. Each gives a small bonus.</p>
     <div id="prepDoc" class="ilist"></div>
@@ -272,6 +267,20 @@ details ul{padding-left:18px;margin:8px 0}
     <div id="frRecent" class="ilist"></div>
     <h3 class="slothead hide" id="frBlockedH">Blocked captains</h3>
     <div id="frBlocked" class="ilist"></div>
+  </div>
+</section>
+<section class="scr hide" id="settings">
+  <div class="card wide">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 class="logo" style="font-size:30px;text-align:left">SETTINGS</h2><button class="btn" id="btnSetX" style="height:44px;padding:0 16px">Done</button></div>
+    <div><label style="margin-bottom:6px">Language</label><div class="seg" id="langSel"><button data-n="en">English</button><button data-n="af">Afrikaans</button></div></div>
+    <div><label style="margin-bottom:6px">Colour-blind mode</label><div class="seg" id="cbSel"><button data-n="off">Off</button><button data-n="on">On (shapes + safe colours)</button></div></div>
+    <div><label style="margin-bottom:6px">Battle callouts and alarms</label><div class="seg" id="callSel"><button data-n="on">On</button><button data-n="off">Off</button></div></div>
+    <div><label style="margin-bottom:6px">Islands and reefs</label><div class="seg" id="reefSel"><button data-n="on">On</button><button data-n="off">Off</button></div></div>
+    <div><label style="margin-bottom:6px">Weather</label><div class="seg" id="wxSel"><button data-n="dusk">Dusk</button><button data-n="day">Day</button><button data-n="night">Night</button><button data-n="storm">Storm</button><button data-n="random">Random</button></div></div>
+    <div><label style="margin-bottom:6px">Graphics</label><div class="seg" id="gfx"><button data-n="hi">High (glow, shadows)</button><button data-n="lo">Fast (older phones)</button></div></div>
+    <button class="btn hide" id="btnGoogle" style="height:42px;font-size:14px">Back up account with Google</button>
+    <p class="note hide" id="gNote"></p>
+    <button class="btn" id="btnParent" style="height:42px;font-size:14px">Parent controls</button>
   </div>
 </section>
 <section class="scr hide" id="campaign">
@@ -398,6 +407,7 @@ input,select{border-radius:6px;background:#161913;border:1px solid #474a3e}
 .badge{background:#c8361c}
 @keyframes emo{0%{opacity:0;transform:translateY(10px) scale(.6)}15%{opacity:1;transform:translateY(0) scale(1.15)}80%{opacity:1;transform:translateY(-40px) scale(1)}100%{opacity:0;transform:translateY(-70px) scale(.9)}}
 .emote{position:fixed;z-index:16;font-size:52px;pointer-events:none;animation:emo 2.2s ease-out forwards;filter:drop-shadow(0 4px 8px #000a)}
+.wb.abil{border-color:#d9a03a}.wb.abil em{color:#e0b04a}
 .emotes{display:flex;gap:6px;flex-wrap:wrap}.emotes .emo{flex:1 1 10%;height:44px;font-size:24px;border-radius:6px;border:1px solid #474a3e;background:linear-gradient(#3a3e33,#272a22)}
 #truceBar{position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 250px);display:flex;gap:8px;align-items:center;background:linear-gradient(#1f3346f2,#14202cf2);border:1px solid #8fd3e8;border-radius:6px;padding:8px 10px;white-space:nowrap}#truceBar span{font-size:15px;color:#cfeaf5;padding:0 4px}
 #replayBar{position:fixed;z-index:8;left:50%;transform:translateX(-50%);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 10px);display:flex;gap:8px;align-items:center;background:linear-gradient(#2a2e26f0,#181b15f0);border:1px solid #474a3e;border-radius:6px;padding:8px 10px;white-space:nowrap}#replayBar span{font-size:14px;color:#e0b04a;padding:0 6px}

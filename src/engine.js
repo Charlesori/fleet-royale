@@ -26,6 +26,12 @@
   const REQ = { air: ['carrier'], thunder: ['battleship'], incendiary: ['battleship'], cluster: ['cruiser'], radar: ['cruiser', 'destroyer'], jammer: ['destroyer'], torpedo: ['submarine'], drone: ['patrol'], repair: ['patrol'] };
   const reqFor = (w) => (String(w).startsWith('p:') ? ['carrier'] : REQ[w] || null);
   const capFor = (n) => 3 * n + 2;
+  const CAPTAINS = {
+    hale: { n: 'Admiral Hale', a: 'Second salvo', d: 'Once per battle: your next shell does not end your turn.' },
+    vos: { n: 'Commander Vos', a: 'Emergency repair', d: 'Once per battle: patch one damaged square on your fleet.' },
+    reyes: { n: 'Captain Reyes', a: 'Sonar ping', d: 'Once per battle: reveal one hidden ship square of an enemy.' },
+    kade: { n: 'Rear Admiral Kade', a: 'Overcharge', d: 'Once per battle: gain +3 energy right away.' },
+  };
   const DOCTRINES = {
     striker: { n: 'Gunline', d: 'Shell hits give +1 extra energy.' },
     ironclad: { n: 'Ironclad', d: 'Your biggest ship gets an extra armour plate.' },
@@ -209,7 +215,7 @@
         st: { use: {}, hitw: {}, sinks: 0, kills: 0, carriers: 0, lost: 0 },
       };
       P.fleet = fleet0.map((s, j) => ({ k: 's' + j, dir: s.dir, cells: s.cells, ...shipStats(comp[j]) }));
-      P.doc = DOCTRINES[p.doctrine] && !opts.stock ? p.doctrine : '';
+      P.doc = DOCTRINES[p.doctrine] && !opts.stock ? p.doctrine : ''; P.cap = CAPTAINS[p.captain] ? p.captain : ''; P.abil = P.cap ? 1 : 0;
       if (hasMod(P, 'fuel')) P.energy = 3;
       if (P.doc === 'raider') P.energy += 2;
       if (P.doc === 'ironclad') { const big = P.fleet.slice().sort((a, b) => b.cells.length - a.cells.length)[0]; if (big) big.def = (big.def | 0) + 1; }
@@ -387,6 +393,7 @@
     if (a.type === 'skip') { ev.push({ t: 'skip', p: G.turn }); G.log.push(G.players[G.turn].name + ' ran out of time'); return finish(G, ev, me, true); }
     if (a.type === 'sortie') return sortie(G, me, a, ev);
     if (a.type === 'offer' || a.type === 'accept' || a.type === 'decline' || a.type === 'betray') return diplo(G, me, a, ev);
+    if (a.type === 'ability') return ability(G, me, a, ev);
     const w = a.type; if (!WEAPONS[w]) return { ok: false, err: 'Unknown action' };
     const err = check(G, me, w, a.x, a.y, a.dir); if (err) return { ok: false, err };
     const P = G.players[me]; const { x, y, dir } = a;
@@ -451,8 +458,19 @@
     delete G._retal;
     if (G.radar.length > 40) G.radar = G.radar.slice(-40);
     G.intel = G.intel.filter((c) => !G.shots[key(c.x, c.y)]);
-    return finish(G, ev, me, WEAPONS[w].ends);
+    let ends = WEAPONS[w].ends; if (w === 'fire' && P.salvo) { P.salvo = 0; ends = false; ev.push({ t: 'salvo', by: me }); }
+    return finish(G, ev, me, ends);
   }
+  // Captain abilities: one free use per battle, never ends the turn.
+  function ability(G, me, a, ev) { const P = G.players[me]; if (!P.cap || !(P.abil > 0)) return { ok: false, err: 'Your captain ability is used up' };
+    if (P.cap === 'hale') { P.salvo = 1; }
+    else if (P.cap === 'kade') { P.energy = Math.min(maxEnergy(P) + 3, P.energy + 3); }
+    else if (P.cap === 'vos') { const d = []; P.fleet.forEach((s) => { if (!s.down) s.cells.forEach(([x, y]) => { if (isHit(G, x, y)) d.push([x, y]); }); });
+      if (!d.length) return { ok: false, err: 'Nothing to repair yet' }; const [x, y] = d[0]; delete G.shots[key(x, y)]; ev.push({ t: 'repair', by: me, x, y }); }
+    else if (P.cap === 'reyes') { const z = a.to; const O = G.players[z]; if (!O || !enemyZone(G, me, z)) return { ok: false, err: 'Pick a living enemy' };
+      const c = []; O.fleet.forEach((s) => { if (!s.down) s.cells.forEach(([x, y]) => { if (!G.shots[key(x, y)] && !G.intel.some((i) => i.by === me && i.x === x && i.y === y)) c.push([x, y]); }); });
+      if (!c.length) return { ok: false, err: 'No hidden squares left there' }; const [x, y] = c[Math.floor(Math.random() * c.length)]; G.intel.push({ by: me, x, y }); }
+    P.abil = 0; ev.push({ t: 'ability', by: me, cap: P.cap, to: a.to }); G.seq++; G.last = ev; return { ok: true, G }; }
   // Truces between two captains in free-for-all battles. They never end your turn.
   function diplo(G, me, a, ev) {
     G.pacts = G.pacts || []; G.offers = G.offers || []; const o = a.to != null ? a.to : a.from, O = G.players[o];
@@ -490,6 +508,9 @@
     if (off) return { type: rnd() < 0.55 ? 'accept' : 'decline', by: me, from: off.from };
     const pact = (G.pacts || []).find(([x, y]) => x === me || y === me);
     if (pact && G.round - (pact[2] || 0) >= 3 && rnd() < 0.2) return { type: 'betray', by: me, to: pact[0] === me ? pact[1] : pact[0] };
+    { const P = G.players[me]; if (P.abil > 0 && rnd() < 0.25) { if (P.cap === 'kade' || P.cap === 'hale') return { type: 'ability', by: me };
+      if (P.cap === 'vos' && P.fleet.some((s) => !s.down && s.cells.some(([x, y]) => isHit(G, x, y)))) return { type: 'ability', by: me };
+      if (P.cap === 'reyes') { const en = G.players.map((q, i) => i).filter((i) => enemyZone(G, me, i)); if (en.length) return { type: 'ability', by: me, to: en[Math.floor(rnd() * en.length)] }; } } }
     const a = botMove0(G, me, rnd); if (!a || a.type === 'skip' || a.type === 'sortie') return a;
     if (!check(G, me, a.type, a.x, a.y, a.dir)) return a;
     const open = []; for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (targetable(G, me, x, y)) open.push([x, y]);
@@ -549,7 +570,7 @@
     return { type: 'fire', by: me, x: c[0], y: c[1] };
   }
 
-  const api = { allied, DOCTRINES, sameTeam, enemyZone, genRocks, setRocks, isRock, CLASSES, CLS, REQ, reqFor, reqText, hasReq, capFor, DEFAULT_COMP, STD_OF, cleanComp, lensOf, AIRCRAFT, planeCd, cleanAir, SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
+  const api = { CAPTAINS, allied, DOCTRINES, sameTeam, enemyZone, genRocks, setRocks, isRock, CLASSES, CLS, REQ, reqFor, reqText, hasReq, capFor, DEFAULT_COMP, STD_OF, cleanComp, lensOf, AIRCRAFT, planeCd, cleanAir, SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
     randomFleet, validFleet, newGame, act, check, botMove, targetable, shipAt, lineCells, areaCells, shipHit, costOf, isSunk, cleanKit, shipStats, maxEnergy, cleanMods };
   Object.defineProperty(api, 'N', { get: () => N }); Object.defineProperty(api, 'Q', { get: () => Q });
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FR = api;

@@ -1055,6 +1055,9 @@ async function playEvents(evs, G, prev) {
       const sub = final ? G.players[ev.p].name + "'s last ship. Fleet destroyed!" : 'Sunk by ' + (ev.by === me ? 'you' : G.players[ev.by].name) + '. Crew abandoning ship';
       await cinematic(ctr, final ? 5600 : 4300, final, title, sub, FR.COLORS[ev.p]); }
     else if (ev.t === 'elim') { toast(ev.p === me ? 'Your fleet is destroyed' : nm(ev.p) + "'s fleet is destroyed", FR.COLORS[ev.p], 3000); SFX.boom(1.4); shake = 0.6; await wait(1200); }
+    else if (ev.t === 'ability') { const C = FR.CAPTAINS[ev.cap] || { n: 'Captain', a: 'ability' }; toast((ev.by === me ? 'You' : nm(ev.by)) + ': ' + C.a + '!', '#ffc53d', 2200);
+      if (ev.by === me && ev.cap === 'reyes') toast('Sonar contact marked on ' + nm(ev.to) + "'s waters", '#8fd3e8', 2400); if (ev.by === me && ev.cap === 'hale') toast('Second salvo armed: your next shell keeps your turn', '#cfd8e3', 2600); await wait(400); }
+    else if (ev.t === 'salvo') { if (ev.by === me) toast('Second salvo: fire again!', '#ffc53d', 1800); }
     else if (ev.t === 'offer') { toast(nm(ev.from) + ' offers ' + (ev.to === me ? 'you' : nm(ev.to)) + ' a truce', '#8fd3e8', 2400); SFX.radio(); }
     else if (ev.t === 'pact') { toast(nm(ev.a) + ' and ' + nm(ev.b) + ' signed a truce', '#8fd3e8', 2600); SFX.notes([523, 659], 'triangle', 0.1, 0.12); }
     else if (ev.t === 'decline') { toast(nm(ev.to) + ' refused the truce', '#cfd8e3', 2000); }
@@ -1141,6 +1144,8 @@ function renderHUD(G) {
       const lostC = !FR.hasReq(Me, w); if (lostC) { e.textContent = Me.fleet.some((sh) => sh.cls === 'carrier') ? 'Carrier lost' : 'Needs carrier'; b.classList.add('lost'); }
       b.disabled = A.passive || !myTurn || pl.ready > 0 || busy || lostC;
       b.onclick = () => { SFX.init(); SFX.click(); UI.weapon = w; UI.dir = (A.dirs || ['h'])[0]; UI.aim = A.kind === 'sonobuoy' ? [0, 0] : null; showAim(); renderHUD(latest); }; wl.appendChild(b); });
+    if (Me.cap && FR.CAPTAINS[Me.cap]) { const C = FR.CAPTAINS[Me.cap], b = el('button', 'wb abil'); b.append(el('span', null, '★ ' + C.a), el('em', null, Me.abil > 0 ? (Me.salvo ? 'armed' : 'once · free') : 'used'));
+      b.disabled = !myTurn || busy || !(Me.abil > 0); b.onclick = () => useAbility(); wl.appendChild(b); }
   }
   $('#btnFire').disabled = !myTurn || !UI.aim || busy;
   $('#btnFire').textContent = LABEL[UI.weapon] || 'FIRE';
@@ -1175,6 +1180,9 @@ function fireNow() { if (REPLAY.on || WATCH.on) return;
   commit(r.G);
 }
 function commit(G) { receive(G); if (mode === 'online') NET.push(G); }
+function useAbility() { const G = latest; if (!G || busy || G.turn !== me || REPLAY.on || WATCH.on) return; const Me = G.players[me]; const a = { type: 'ability', by: me };
+  if (Me.cap === 'reyes') { const aimZ = UI.aim ? FR.zoneOf(UI.aim[0], UI.aim[1]) : -1; const en = G.players.map((q, i) => i).filter((i) => FR.enemyZone(G, me, i)); a.to = en.includes(aimZ) ? aimZ : en[Math.floor(Math.random() * en.length)]; }
+  const r = FR.act(G, a); if (!r.ok) { toast(r.err); return; } SFX.notes([523, 784, 1047], 'triangle', 0.08, 0.14); buzz(40); commit(r.G); }
 function diplo(type, o) { const G = latest; if (!G || busy || REPLAY.on) return; if (G.turn !== me) { toast('Wait for your turn'); return; }
   const a = { type, by: me }; if (type === 'accept' || type === 'decline') a.from = o; else a.to = o; const r = FR.act(G, a); if (!r.ok) { toast(r.err); return; } SFX.click(); commit(r.G); $('#pcard').classList.add('hide'); }
 $('#btnFire').addEventListener('click', fireNow);
@@ -1298,7 +1306,7 @@ const PROF = {
   },
   save() { const p = this.p; p.rank = META.rankOf(p.xp); store.set('fr-profile', JSON.stringify(p));
     if (BK.db && BK.uid) BK.db.doc('profiles/' + BK.uid).set(JSON.parse(JSON.stringify(p))).catch(() => {}); renderMe(); },
-  seatInfo(n = 4, pu = 3) { const p = this.p; return { doctrine: p.doctrine || '', name: p.name, rank: META.rankOf(p.xp), skin: p.skin, flag: p.flag || '', mk: META.mkOf(p), ...META.seatGear(p, n, pu) }; },
+  seatInfo(n = 4, pu = 3) { const p = this.p; return { captain: p.captain || '', doctrine: p.doctrine || '', name: p.name, rank: META.rankOf(p.xp), skin: p.skin, flag: p.flag || '', mk: META.mkOf(p), ...META.seatGear(p, n, pu) }; },
 };
 function renderMe() {
   const p = PROF.p, r = META.rankOf(p.xp), R = META.RANKS, nx = R[r + 1];
@@ -1548,6 +1556,10 @@ const CUP = { view: 'all',
 };
 
 /* ======================= RADIO (messages) ======================= */
+function captainSVG(k, sz) { const c = { hale: ['#2b3a55', '#e9c46a', '#c08552'], vos: ['#3d4a2a', '#d9d9d9', '#8d5524'], reyes: ['#1f3d3a', '#e0b04a', '#e0ac69'], kade: ['#4a2323', '#e9c46a', '#f1c27d'] }[k] || ['#333', '#ccc', '#c08552'];
+  return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="' + c[0] + '" stroke="#b8862d" stroke-width="2"/><circle cx="24" cy="28" r="10" fill="' + c[2] + '"/>'
+    + '<path d="M11 21c3-9 23-9 26 0l-2 3H13z" fill="#15171a"/><rect x="11" y="21" width="26" height="4" rx="1" fill="#15171a"/><circle cx="24" cy="17" r="3" fill="' + c[1] + '"/><path d="M14 44c2-7 18-7 20 0" fill="#15171a"/>'
+    + '<rect x="20" y="38" width="8" height="3" fill="' + c[1] + '"/><circle cx="20" cy="28" r="1.2" fill="#111"/><circle cx="28" cy="28" r="1.2" fill="#111"/></svg>'; }
 const EMOTES = ['👍', '😂', '😡', '🔥', '💀', '🎯', '🫡', '🏴‍☠️'];
 function showEmote(seat, e) { if (!EMOTES.includes(e)) return; const d = document.createElement('div'); d.className = 'emote'; d.textContent = e;
   const chip = $$('#chips .chip')[seat]; const r = chip ? chip.getBoundingClientRect() : { left: innerWidth / 2 - 20, top: innerHeight / 3, width: 40 };
@@ -1672,7 +1684,7 @@ $('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') CHAT.se
 let prepCb = null, prepCtx = null;
 function openPrep(n, pu, q, cb) { setTimeout(() => TUT.on('prep'), 400);
   prepCb = cb; prepCtx = { n, pu, q }; const p = PROF.p; META.ensureEco(p);
-  ['home', 'lobby', 'over', 'friends', 'parent', 'campaign'].forEach((s) => $('#' + s).classList.add('hide')); $('#top').classList.add('hide'); $('#bottom').classList.add('hide');
+  ['home', 'lobby', 'over', 'friends', 'parent', 'campaign', 'settings'].forEach((s) => $('#' + s).classList.add('hide')); $('#top').classList.add('hide'); $('#bottom').classList.add('hide');
   $('#prep').classList.remove('hide'); renderPrep();
 }
 function prepState() { const p = PROF.p, { n, pu } = prepCtx; const comp = p.comps[n]; const hp = comp.reduce((a, sid) => a + FR.CLASSES[FR.HULLS[sid].cls].len, 0);
@@ -1681,6 +1693,8 @@ function renderPrep() {
   const p = PROF.p, { n, pu, q } = prepCtx, st = prepState();
   $('#prepRules').textContent = n + ' ships · max ' + st.cap + ' hull points · ' + pu + ' power-up' + (pu > 1 ? 's' : '') + ' · ' + q + '×' + q + ' sea';
   $('#hp').textContent = st.hp + ' / ' + st.cap + ' hull points'; $('#hp').style.color = st.hp > st.cap ? '#ff8a7a' : '#45e08a';
+  const cc = $('#prepCap'); if (cc) { cc.textContent = ''; Object.entries(FR.CAPTAINS).forEach(([k, C]) => { const on = (p.captain || '') === k; const pic = el('span'); pic.innerHTML = captainSVG(k, 46);
+    cc.appendChild(item({ title: C.n + ' · ' + C.a, sub: C.d, left: pic, tag: on ? 'commanding' : '', ok: on, on, onClick: () => { p.captain = on ? '' : k; SFX.click(); PROF.save(); renderPrep(); } })); }); }
   const dd = $('#prepDoc'); if (dd) { dd.textContent = ''; [['', 'None', 'No fleet class bonus.'], ...Object.entries(FR.DOCTRINES).map(([k, v]) => [k, v.n, v.d])].forEach(([k, nme, d]) => {
     const b = item({ title: nme, sub: d, tag: (p.doctrine || '') === k ? 'chosen' : '', ok: (p.doctrine || '') === k, on: (p.doctrine || '') === k, onClick: () => { p.doctrine = k; SFX.click(); PROF.save(); renderPrep(); } }); dd.appendChild(b); }); }
   const fl = $('#prepFleet'); fl.textContent = '';
@@ -1707,7 +1721,7 @@ $('#prepGo').addEventListener('click', () => { audioOn(); SFX.click(); $('#prep'
 $('#prepBack').addEventListener('click', () => { $('#prep').classList.add('hide'); if (mode === 'online') { NET.leave(); } leaveGame(); });
 
 /* ======================= SCREENS ======================= */
-function show(id) { $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends', 'parent', 'campaign'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
+function show(id) { $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends', 'parent', 'campaign', 'settings'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
   $('#top').classList.toggle('hide', !inGame); $('#bottom').classList.toggle('hide', !inGame); $('#btnMenu').classList.toggle('hide', !inGame);
   $('#btnChat').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); $('#btnPTT').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); if (id === 'home') { $('#chat').classList.add('hide'); CHAT.open = false; } }
 function myName() { return PROF.p.name || 'Captain'; }
@@ -1764,7 +1778,7 @@ function botGear(lvl, n = 4, pu = 3) {
   const lo = want.filter((w) => { const r = FR.reqFor(w); return !r || r.some((c) => classes.has(c)); }).slice(0, pu);
   return { ships, mods, kit: lo.filter((w) => !w.startsWith('p:')), air: lo.filter((w) => w.startsWith('p:')).map((w) => ({ id: w.slice(2), lvl: lvl === 2 ? 2 : 1 })) };
 }
-function botPlayer(i, name, lvl, n = 4, pu = 3) { return { doctrine: lvl ? ['striker', 'ironclad', 'recon', 'raider'][Math.floor(Math.random() * 4)] : '', id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), rank: 0, ...botGear(lvl, n, pu) }; }
+function botPlayer(i, name, lvl, n = 4, pu = 3) { return { captain: lvl ? ['hale', 'vos', 'reyes', 'kade'][Math.floor(Math.random() * 4)] : '', doctrine: lvl ? ['striker', 'ironclad', 'recon', 'raider'][Math.floor(Math.random() * 4)] : '', id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), rank: 0, ...botGear(lvl, n, pu) }; }
 
 function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] : null; if (CM) TUT.active = false; else if (tut !== true) { if (!PROF.p.tutDone && !((PROF.p.stats || {}).games > 0)) { TUT.active = true; TUT.seen = new Set(); } else TUT.active = false; }
   if (PC.timeUp()) { toast('Daily play time is used up. See you tomorrow, Captain!', '#ffd23f', 4000); return; }
@@ -1935,7 +1949,7 @@ const NET = {
       const humans = d.roster.filter((p) => !p.bot); const seats = Object.fromEntries(this.seatDocs.map((s) => [s.id, s]));
       const n = d.n || 4, pu = d.pu || 3; const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready && FR.validFleet(s.fleet, d.roster.indexOf(p), FR.lensOf(FR.cleanComp(s.ships, n))); });
       if (allReady && !this.started) { this.started = true;
-        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, doctrine: seats[p.id].doctrine || '', flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu, rocks: d.rocks || [], teams: store.get('fr-teams') === 'on' && d.roster.length === 4 }); G.wx = WX.pref();
+        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, doctrine: seats[p.id].doctrine || '', captain: seats[p.id].captain || '', flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu, rocks: d.rocks || [], teams: store.get('fr-teams') === 'on' && d.roster.length === 4 }); G.wx = WX.pref();
         await this.write({ status: 'playing', G }); }
     }
   },
@@ -2203,7 +2217,8 @@ const PC = {
 [['#pcVoice', 'voice'], ['#pcChat', 'chat'], ['#pcStr', 'str'], ['#pcInv', 'inv'], ['#pcTime', 'time']].forEach(([id, k]) => $$(id + ' button').forEach((b) => b.addEventListener('click', () => {
   if (PC.s.pin && !PC.unlocked) return; PC.s[k] = k === 'time' ? +b.dataset.n : b.dataset.n; PC.save(); PC.render(); })));
 $('#btnParent').addEventListener('click', () => { audioOn(); PC.unlocked = false; show('parent'); PC.render(); });
-$('#btnPcClose').addEventListener('click', () => { PC.unlocked = false; show('home'); });
+$('#btnSettings').addEventListener('click', () => { audioOn(); show('settings'); }); $('#btnSetX').addEventListener('click', () => show('home'));
+$('#btnPcClose').addEventListener('click', () => { PC.unlocked = false; show('settings'); });
 $('#btnPcUnlock').addEventListener('click', () => { if (PC.hash($('#pcPin').value) === PC.s.pin) { PC.unlocked = true; PC.render(); } else $('#pcErr').textContent = 'Wrong PIN.'; });
 $('#btnPcSetPin').addEventListener('click', () => { const v = $('#pcNewPin').value; if (!/^\d{4}$/.test(v)) { toast('The PIN must be 4 digits'); return; } PC.s.pin = PC.hash(v); PC.unlocked = true; $('#pcNewPin').value = ''; PC.save(); PC.render(); toast('Parent PIN set', '#45e08a'); });
 $('#btnPcClearPin').addEventListener('click', () => { PC.s.pin = ''; PC.save(); PC.render(); });
