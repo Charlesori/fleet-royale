@@ -1,6 +1,9 @@
 /* Fleet Royale rules engine: pure functions, no DOM. Shared by local and online play. */
 (function (root) {
-  const N = 16, Q = 8;
+  let N = 16, Q = 8;
+  const SIZES = { quick: 8, long: 10, epic: 12 };
+  function setSize(q) { Q = q === 10 || q === 12 ? q : 8; N = Q * 2; }
+  const useG = (G) => setSize((G && G.q) || 8);
   // Fleet slots: index = slot. Lengths are fixed so every fleet fits the same 8×8 zone.
   const SHIPS = [
     { k: 'carrier', n: 'Flagship', len: 4 },
@@ -145,6 +148,7 @@
 
   // players: [{id,name,bot,fleet,kit,mk,skin,rank,lvl,ships,mods}] — index = seat = zone. opts.stock strips purchased gear.
   function newGame(players, rnd = Math.random, opts = {}) {
+    setSize(opts.q || 8);
     const ps = players.map((p, i) => {
       const fleet0 = p.fleet || randomFleet(i, rnd);
       const P = {
@@ -160,7 +164,7 @@
       return P;
     });
     const G = {
-      v: 3, gid: Math.floor(rnd() * 1e9).toString(36) + Date.now().toString(36), status: 'playing', players: ps, stock: !!opts.stock,
+      v: 3, q: Q, gid: Math.floor(rnd() * 1e9).toString(36) + Date.now().toString(36), status: 'playing', players: ps, stock: !!opts.stock,
       turn: Math.floor(rnd() * ps.length), round: 1, shots: {}, radar: [], intel: [], sunk: [], out: [],
       winner: null, seq: 0, last: [], log: [], turnAt: Date.now(),
     };
@@ -245,6 +249,7 @@
   const lineCells = (x, y, dir) => areaCells('air', x, y, dir);
 
   function check(G, me, w, x, y, dir) {
+    useG(G);
     const P = G.players[me];
     if (w !== 'fire' && !P.kit.includes(w)) return 'That weapon is not in your loadout';
     if (P.energy < costOf(P, w)) return WEAPONS[w].n + ' needs ' + costOf(P, w) + ' energy';
@@ -262,6 +267,7 @@
 
   function act(G0, a) {
     if (G0.status !== 'playing') return { ok: false, err: 'Game is not running' };
+    useG(G0);
     const me = a.by;
     if (a.type !== 'skip' && me !== G0.turn) return { ok: false, err: 'Not your turn' };
     const G = clone(G0); const ev = []; delete G._retal;
@@ -336,6 +342,7 @@
 
   // ---------- Bot AI ----------
   function botMove(G, me, rnd = Math.random) {
+    useG(G);
     const P = G.players[me];
     const can = (w) => (w === 'fire' || P.kit.includes(w)) && P.energy >= costOf(P, w);
     const sunkCells = new Set();
@@ -384,7 +391,8 @@
     return { type: 'fire', by: me, x: c[0], y: c[1] };
   }
 
-  const api = { N, Q, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
+  const api = { SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
     randomFleet, validFleet, newGame, act, check, botMove, targetable, shipAt, lineCells, areaCells, shipHit, costOf, isSunk, cleanKit, shipStats, maxEnergy, cleanMods };
+  Object.defineProperty(api, 'N', { get: () => N }); Object.defineProperty(api, 'Q', { get: () => Q });
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FR = api;
 })(typeof self !== 'undefined' ? self : this);

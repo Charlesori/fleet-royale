@@ -81,6 +81,19 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   </div>
 </div>
 <div id="toast"></div>
+<style>
+body.cining #top,body.cining #bottom,body.cining #corner,body.cining #toast{opacity:0;pointer-events:none;transition:opacity .3s}
+#cine{position:fixed;inset:0;z-index:9;pointer-events:none;opacity:0;transition:opacity .4s}
+#cine.on{opacity:1;pointer-events:auto}
+#cine i{position:absolute;left:0;right:0;height:0;background:#000;transition:height .5s ease}
+#cine.on i{height:12vh}#cine i:first-child{top:0}#cine i:last-of-type{bottom:0}
+#cine div{position:absolute;left:0;right:0;bottom:calc(12vh + 18px);text-align:center;padding:0 16px;transform:translateY(12px);transition:transform .6s ease}
+#cine.on div{transform:none}
+#cine b{display:block;font:400 clamp(26px,7.5vw,54px)/1.05 'Black Ops One',sans-serif;text-shadow:0 3px 0 #000,0 0 30px rgba(0,0,0,.8)}
+#cine small{display:block;margin-top:6px;font-size:17px;color:#dfe8f5;text-shadow:0 2px 6px #000}
+#cine em{position:absolute;right:14px;top:calc(12vh + 10px);font-style:normal;font-size:13px;color:#cbd6e6;opacity:.8}
+</style>
+<section id="cine" aria-live="polite"><i></i><i></i><div><b id="cineT"></b><small id="cineS"></small></div><em>Tap to skip</em></section>
 
 <style>
 .scr{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:64px 16px 20px;background:radial-gradient(120% 80% at 50% 0%,rgba(8,20,36,.25),rgba(4,10,20,.82));overflow-y:auto}
@@ -132,6 +145,8 @@ details ul{padding-left:18px;margin:8px 0}
       <div><label style="margin-bottom:6px">Enemy fleets</label><div class="seg" id="botCount"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3" class="on">3</button></div></div>
       <div><label style="margin-bottom:6px">Bot skill</label><div class="seg" id="botLvl"><button data-n="0">Easy</button><button data-n="1" class="on">Vet</button><button data-n="2">Adm</button></div></div>
     </div>
+    <div><label style="margin-bottom:6px">Battle size</label><div class="seg" id="seaSize"><button data-n="8" class="on">Quick 8×8</button><button data-n="10">Long 10×10</button><button data-n="12">Epic 12×12</button></div></div>
+    <div><label style="margin-bottom:6px">Graphics</label><div class="seg" id="gfx"><button data-n="hi">High (glow, shadows)</button><button data-n="lo">Fast (older phones)</button></div></div>
     <button class="btn pri" id="btnBots">Battle bots</button>
     <button class="btn pri alt" id="btnQuick">Quick match online</button>
     <div class="row"><button class="btn" id="btnHost">Host private</button><button class="btn" id="btnJoinShow">Join with code</button></div>
@@ -157,6 +172,7 @@ details ul{padding-left:18px;margin:8px 0}
     <div class="code" id="lCode">-----</div>
     <ul class="plist" id="lPlayers"></ul>
     <div class="row" id="hostCtl"><button class="btn" id="btnAddBot">Add bot</button><button class="btn" id="btnFair">Fair fight: off</button></div>
+    <button class="btn hide" id="btnSize">Sea: Quick 8×8</button>
     <button class="btn pri" id="btnStart">Start battle</button>
     <p class="note" id="lNote"></p>
     <button class="btn" id="btnLeave">Leave</button>
@@ -212,6 +228,14 @@ select{font:600 16px Rajdhani,sans-serif;height:44px;border-radius:10px;border:1
 
 <script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/Pass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/GammaCorrectionShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script src="engine.js"></script>
 <script src="meta.js"></script>
 <script src="game.js"></script>
