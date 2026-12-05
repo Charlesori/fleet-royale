@@ -740,7 +740,7 @@ cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); p
   if (ptrs.size === 1) tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); r0 = camGoal.r; tap = null; } });
 cv.addEventListener('pointermove', (e) => { const p = ptrs.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-  if (ptrs.size === 1) { camGoal.theta -= dx * 0.0065; camGoal.phi = Math.min(1.38, Math.max(0.28, camGoal.phi - dy * 0.005)); if (tap) tap.moved += Math.abs(dx) + Math.abs(dy); }
+  if (ptrs.size === 1) { camGoal.theta -= dx * 0.0065; camGoal.phi = Math.min(1.38, Math.max(0.03, camGoal.phi - dy * 0.005)); if (tap) tap.moved += Math.abs(dx) + Math.abs(dy); }
   else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0) camGoal.r = Math.min(48, Math.max(7, r0 * pinch0 / d)); } });
 const up = (e) => { ptrs.delete(e.pointerId); if (tap && ptrs.size === 0 && tap.moved < 10 && performance.now() - tap.t < 500) onTap(e.clientX, e.clientY); if (ptrs.size === 0) tap = null; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); tap = null; });
@@ -1078,6 +1078,7 @@ async function playEvents(evs, G, prev) {
     else if (ev.t === 'elim') { toast(ev.p === me ? 'Your fleet is destroyed' : nm(ev.p) + "'s fleet is destroyed", FR.COLORS[ev.p], 3000); SFX.boom(1.4); shake = 0.6; await wait(1200); }
     else if (ev.t === 'ability') { const C = FR.CAPTAINS[ev.cap] || { n: 'Captain', a: 'ability' }; toast((ev.by === me ? 'You' : nm(ev.by)) + ': ' + C.a + '!', '#ffc53d', 2200);
       if (ev.by === me && ev.cap === 'reyes') toast('Sonar contact marked on ' + nm(ev.to) + "'s waters", '#8fd3e8', 2400); if (ev.by === me && ev.cap === 'hale') toast('Second salvo armed: your next shell keeps your turn', '#cfd8e3', 2600); await wait(400); }
+    else if (ev.t === 'again') { if (ev.by === me) toast('Hit! Fire again', '#ffc53d', 1400); }
     else if (ev.t === 'salvo') { if (ev.by === me) toast('Second salvo: fire again!', '#ffc53d', 1800); }
     else if (ev.t === 'offer') { toast(nm(ev.from) + ' offers ' + (ev.to === me ? 'you' : nm(ev.to)) + ' a truce', '#8fd3e8', 2400); SFX.radio(); }
     else if (ev.t === 'pact') { toast(nm(ev.a) + ' and ' + nm(ev.b) + ' signed a truce', '#8fd3e8', 2600); SFX.notes([523, 659], 'triangle', 0.1, 0.12); }
@@ -1207,6 +1208,7 @@ function useAbility() { const G = latest; if (!G || busy || G.turn !== me || REP
 function diplo(type, o) { const G = latest; if (!G || busy || REPLAY.on) return; if (G.turn !== me) { toast('Wait for your turn'); return; }
   const a = { type, by: me }; if (type === 'accept' || type === 'decline') a.from = o; else a.to = o; const r = FR.act(G, a); if (!r.ok) { toast(r.err); return; } SFX.click(); commit(r.G); $('#pcard').classList.add('hide'); }
 $('#btnFire').addEventListener('click', fireNow);
+$('#vTop').addEventListener('click', () => { SFX.click(); const top = camGoal.phi > 0.1; camGoal.phi = top ? 0.03 : 0.75; camGoal.theta = Math.round(camGoal.theta / (Math.PI / 2)) * (Math.PI / 2); if (top) camGoal.r *= 0.92; else camGoal.r /= 0.92; $('#vTop').textContent = top ? 'Angled view' : 'Top view'; });
 $('#vRot').addEventListener('click', () => { const ds = winfo(UI.weapon).dirs || ['h']; UI.dir = ds[(ds.indexOf(UI.dir) + 1) % ds.length]; showAim(); SFX.click();
   if (UI.aim && latest) { const e = FR.check(latest, me, UI.weapon, UI.aim[0], UI.aim[1], UI.dir); if (e) toast(e); } });
 $('#vAll').addEventListener('click', () => { UI.view = 'all'; viewAll(); });
@@ -1848,6 +1850,7 @@ $$('#teamSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === 
 $$('#cbSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-cb') || 'off')); b.addEventListener('click', () => { store.set('fr-cb', b.dataset.n); $$('#cbSel button').forEach((q) => q.classList.toggle('on', q === b)); CB.apply(); }); });
 $$('#langSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === ((window.I18N && I18N.lang) || 'en')); b.addEventListener('click', () => { if (window.I18N) I18N.set(b.dataset.n); $$('#langSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#callSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-callouts') || 'on')); b.addEventListener('click', () => { store.set('fr-callouts', b.dataset.n); $$('#callSel button').forEach((q) => q.classList.toggle('on', q === b)); if (b.dataset.n === 'on') { audioOn(); CALL.siren(); } }); });
+$$('#againSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-again') || 'on')); b.addEventListener('click', () => { store.set('fr-again', b.dataset.n); $$('#againSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#reefSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-reefs') || 'on')); b.addEventListener('click', () => { store.set('fr-reefs', b.dataset.n); $$('#reefSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#wxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-wx') || 'dusk')); b.addEventListener('click', () => { store.set('fr-wx', b.dataset.n); $$('#wxSel button').forEach((q) => q.classList.toggle('on', q === b)); if (mode === 'home') WX.set(WX.pref()); }); });
 $$('#botCount button').forEach((b) => b.addEventListener('click', () => { botN = +b.dataset.n; $$('#botCount button').forEach((q) => q.classList.toggle('on', q === b)); }));
@@ -1886,7 +1889,7 @@ function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] :
   const si = PROF.seatInfo(n, pu);
   const players = [{ id: 'you', bot: false, ...si, name: myName() }, ...Array.from({ length: nb }, (_, i) => CM ? botPlayer(i + 1, CM.bots[i][0], CM.bots[i][1], n, pu) : botPlayer(i + 1, names[i], lvl, n, pu))];
   show(null);
-  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu, rocks, teams: TEAMS }); if (TEAMS) toast('2 v 2: ' + players[3].name + ' is your ally', '#7fbf4a', 3500); G.wx = CM && CM.wx ? CM.wx : WX.pref(); G.diff = CM ? Math.max(...CM.bots.map((x) => x[1])) : lvl; if (CM) G.camp = tut.camp; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
+  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu, rocks, teams: TEAMS, hitAgain: store.get('fr-again') !== 'off' }); if (TEAMS) toast('2 v 2: ' + players[3].name + ' is your ally', '#7fbf4a', 3500); G.wx = CM && CM.wx ? CM.wx : WX.pref(); G.diff = CM ? Math.max(...CM.bots.map((x) => x[1])) : lvl; if (CM) G.camp = tut.camp; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
     setTimeout(() => { const s = 1 + Math.floor(Math.random() * nb); botSay(s, botP(players[s].name).start); }, 1500); }, q);
   });
 }
@@ -2045,13 +2048,13 @@ const NET = {
       const n = d.n || 4, pu = d.pu || 3; const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready; });
       if (allReady && !this.isHost && !this.startWait) { this.startWait = setTimeout(() => { this.startWait = null; this.hostTick(); }, 4000 + Math.random() * 3000); return; } // give the host a few seconds first
       if (allReady && !this.started) { this.started = true; try { FR.setSize(d.q || 8); FR.setRocks(d.rocks || []);
-        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, doctrine: seats[p.id].doctrine || '', captain: seats[p.id].captain || '', flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu, rocks: d.rocks || [], teams: store.get('fr-teams') === 'on' && d.roster.length === 4 }); G.wx = WX.pref();
+        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, doctrine: seats[p.id].doctrine || '', captain: seats[p.id].captain || '', flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu, rocks: d.rocks || [], teams: store.get('fr-teams') === 'on' && d.roster.length === 4, hitAgain: d.again !== false }); G.wx = WX.pref();
         const ref = this.ref(this.code); const ok = await BK.db.runTransaction(async (t) => { const cur = await t.get(ref); const v = cur.data(); if (!v || v.status !== 'placing') return false; t.update(ref, NEST.enc({ status: 'playing', G })); return true; });
         if (!ok) this.started = false; } catch (e) { this.started = false; this.err(e); toast('Could not start the battle: ' + String((e && e.message) || e).slice(0, 80)); CRASH.send('hoststart: ' + (e && e.message), e && e.stack); setTimeout(() => this.hostTick(), 3000); } }
     }
   },
   addBot() { const used = new Set(this.roster.map((p) => p.name)); const n = BOTNAMES.find((b) => !used.has(b)) || 'Bot'; if (this.roster.length < 4) this.write({ roster: [...this.roster, botPlayer(Date.now(), n, botLvl)] }); },
-  start() { if (this.roster.length >= 2) { this.started = false; this.write({ status: 'placing', G: null, qm: false, rocks: store.get('fr-reefs') !== 'off' ? FR.genRocks(this.doc.q || 8) : [] }); } },
+  start() { if (this.roster.length >= 2) { this.started = false; this.write({ status: 'placing', G: null, qm: false, again: store.get('fr-again') !== 'off', rocks: store.get('fr-reefs') !== 'off' ? FR.genRocks(this.doc.q || 8) : [] }); } },
   async ready(fleet) { try { await this.seats(this.code).doc(BK.uid).set({ ...this.seat({ ready: true, fleet }), ...(this.myGear || {}), fleet, ready: true, name: this.roster[me].name }); $('#bSub').textContent = 'Waiting for the other captains…'; }
     catch (e) { this.err(e); toast('Could not send your fleet'); placing.locked = false; $('#pReady').disabled = false; $('#pReady').textContent = 'READY'; } },
   push(G) { this.write({ G, status: G.status }); },

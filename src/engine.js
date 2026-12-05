@@ -226,7 +226,7 @@
     const G = {
       v: 4, q: Q, n: nShips, pu, gid: Math.floor(rnd() * 1e9).toString(36) + Date.now().toString(36), status: 'playing', players: ps, stock: !!opts.stock,
       turn: Math.floor(rnd() * ps.length), round: 1, shots: {}, radar: [], intel: [], sunk: [], out: [],
-      winner: null, seq: 0, last: [], log: [], turnAt: Date.now(), teams: opts.teams && ps.length === 4 ? [0, 1, 1, 0] : null, pacts: [], offers: [], rocks: (opts.rocks || []).slice(), crates: [], bounty: -1,
+      winner: null, seq: 0, last: [], log: [], turnAt: Date.now(), teams: opts.teams && ps.length === 4 ? [0, 1, 1, 0] : null, hitAgain: opts.hitAgain !== false, pacts: [], offers: [], rocks: (opts.rocks || []).slice(), crates: [], bounty: -1,
     };
     ps.forEach((P, i) => { if (!hasMod(P, 'sonar')) return;
       ps.forEach((Q2, z) => { if (z === i) return; const c = []; Q2.fleet.forEach((s) => { if (s.stealth < 1) s.cells.forEach((xy) => c.push(xy)); });
@@ -402,7 +402,7 @@
     if (w === 'fire') { let tx = x, ty = y;
       if (G.event && G.event.k === 'squall' && G.round <= G.event.until && Math.random() < 0.35) { const adj = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy]).filter(([a2, b2]) => targetable(G, me, a2, b2) && zoneOf(a2, b2) === zoneOf(x, y));
         if (adj.length) { [tx, ty] = adj[Math.floor(Math.random() * adj.length)]; ev.push({ t: 'drift', by: me, x, y, tx, ty }); } }
-      ev.push({ t: 'shell', by: me, x: tx, y: ty }); strike(G, me, tx, ty, ev, w); }
+      ev.push({ t: 'shell', by: me, x: tx, y: ty }); const sr = strike(G, me, tx, ty, ev, w); if (sr && sr.hit && G.hitAgain !== false) G._again = true; }
     else if (w === 'incendiary') {
       ev.push({ t: 'shell', by: me, x, y, inc: true }); const r = strike(G, me, x, y, ev, w); const s = shipAt(G, x, y);
       if (r && r.hit && s && !isSunk(G, s.p, s.i)) {
@@ -458,7 +458,8 @@
     delete G._retal;
     if (G.radar.length > 40) G.radar = G.radar.slice(-40);
     G.intel = G.intel.filter((c) => !G.shots[key(c.x, c.y)]);
-    let ends = WEAPONS[w].ends; if (w === 'fire' && P.salvo) { P.salvo = 0; ends = false; ev.push({ t: 'salvo', by: me }); }
+    let ends = WEAPONS[w].ends; if (w === 'fire' && G._again) { delete G._again; if (P.alive && G.players.filter((q) => q.alive).length > 1) { ends = false; ev.push({ t: 'again', by: me }); } }
+    else if (w === 'fire' && P.salvo) { P.salvo = 0; ends = false; ev.push({ t: 'salvo', by: me }); }
     return finish(G, ev, me, ends);
   }
   // Captain abilities: one free use per battle, never ends the turn.
