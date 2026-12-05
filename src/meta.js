@@ -239,18 +239,25 @@
 
 
   // ---------- Gold economy: shipyard, armory, modules, paint shop ----------
-  const SLOT_MULT = [1.5, 1.3, 1.1, 1];
+  const CLS_MULT = { carrier: 1.5, battleship: 1.4, cruiser: 1.2, destroyer: 1.1, submarine: 1.2, patrol: 1 };
   const START_GOLD = 500;
   function ensureEco(p) {
     if (typeof p.gold !== 'number' || !isFinite(p.gold)) p.gold = START_GOLD;
     p.ships = p.ships && typeof p.ships === 'object' ? p.ships : {};
     FR.STD.forEach((sid) => { if (!p.ships[sid]) p.ships[sid] = { armor: 0, stealth: 0, crew: 0 }; });
-    if (!Array.isArray(p.fleet) || p.fleet.length !== 4) p.fleet = FR.STD.slice();
-    p.fleet = p.fleet.map((sid, i) => (FR.HULLS[sid] && FR.HULLS[sid].slot === i && p.ships[sid] ? sid : FR.STD[i]));
+    // Saved fleet compositions per fleet size (3–6), hull ids the player owns.
+    p.comps = p.comps && typeof p.comps === 'object' ? p.comps : {};
+    if (Array.isArray(p.fleet) && !p.comps[4]) { const old = p.fleet.filter((sid) => FR.HULLS[sid] && p.ships[sid]); if (old.length === 4) p.comps[4] = old; }
+    delete p.fleet;
+    for (let n = 3; n <= 6; n++) { const c = (p.comps[n] || []).filter((sid) => FR.HULLS[sid] && p.ships[sid]);
+      p.comps[n] = c.length === n && c.reduce((a, sid) => a + FR.CLASSES[FR.HULLS[sid].cls].len, 0) <= FR.capFor(n) ? c : FR.DEFAULT_COMP[n].slice(); }
+    // Saved power-up picks (weapons and 'p:plane'), most-wanted first.
+    p.loadout = (Array.isArray(p.loadout) ? p.loadout : [...(p.kit || ['radar', 'air']), ...((p.airEq || []).map((k) => 'p:' + k))])
+      .filter((w, i, a) => a.indexOf(w) === i && (String(w).startsWith('p:') ? p.planes && p.planes[w.slice(2)] : p.unlocked && p.unlocked.weapons.includes(w))).slice(0, 4);
     p.mods = (Array.isArray(p.mods) ? p.mods : []).filter((m) => FR.MODULES[m]);
     p.planes = p.planes && typeof p.planes === 'object' ? p.planes : {};
     Object.keys(p.planes).forEach((k) => { if (!FR.AIRCRAFT[k]) delete p.planes[k]; });
-    p.airEq = (Array.isArray(p.airEq) ? p.airEq : []).filter((k, i, a) => p.planes[k] && a.indexOf(k) === i).slice(0, airSlots(p));
+    p.airEq = (Array.isArray(p.airEq) ? p.airEq : []).filter((k, i, a) => p.planes[k] && a.indexOf(k) === i);
     p.modsEq = (Array.isArray(p.modsEq) ? p.modsEq : []).filter((m) => p.mods.includes(m)).slice(0, modSlots(p));
     return p;
   }
@@ -258,7 +265,7 @@
   const planePrice = (id, lvl) => (lvl <= 1 ? FR.AIRCRAFT[id].price : Math.round(FR.AIRCRAFT[id].price * 0.6 * (lvl - 1) / 50) * 50);
   const modSlots = (p) => (rankOf(p.xp || 0) >= 9 ? 3 : 2);
   const upCap = (sid, track) => { const h = FR.HULLS[sid]; return track === 'armor' ? h.armorMax - (h.armor || 0) : track === 'stealth' ? 2 - (h.stealth || 0) : 1; };
-  const upPrice = (sid, track, lvl) => { const m = SLOT_MULT[FR.HULLS[sid].slot]; return Math.round((track === 'armor' ? 700 * lvl : track === 'stealth' ? 600 * lvl : 1200) * m / 50) * 50; };
+  const upPrice = (sid, track, lvl) => { const m = CLS_MULT[FR.HULLS[sid].cls]; return Math.round((track === 'armor' ? 700 * lvl : track === 'stealth' ? 600 * lvl : 1200) * m / 50) * 50; };
   function priceOf(kind, id, extra) {
     if (kind === 'ship') return FR.HULLS[id].price;
     if (kind === 'weapon') return FR.WEAPONS[id].price || 0;
@@ -283,13 +290,15 @@
     if (kind === 'ship') p.ships[id] = { armor: 0, stealth: 0, crew: 0 };
     else if (kind === 'weapon') p.unlocked.weapons.push(id);
     else if (kind === 'module') p.mods.push(id);
-    else if (kind === 'plane') { p.planes[id] = { lvl: 1 }; if (p.airEq.length < airSlots(p)) p.airEq.push(id); }
+    else if (kind === 'plane') { p.planes[id] = { lvl: 1 }; if (p.loadout.length < 4) p.loadout.push('p:' + id); }
     else if (kind === 'planeup') p.planes[id].lvl++;
     else if (kind === 'skin') p.unlocked.skins.push(id);
     else if (kind === 'upgrade') p.ships[id][track] = (p.ships[id][track] | 0) + 1;
     return '';
   }
-  function seatGear(p) { ensureEco(p); return { ships: p.fleet.map((sid) => ({ sid, ...p.ships[sid] })), mods: p.modsEq.slice(), air: p.airEq.map((id) => ({ id, lvl: p.planes[id].lvl })) }; }
+  // Gear taken into a battle with n ships and pu power-ups.
+  function seatGear(p, n = 4, pu = 3) { ensureEco(p); const lo = p.loadout.slice(0, pu);
+    return { ships: p.comps[n].map((sid) => ({ sid, ...p.ships[sid] })), mods: p.modsEq.slice(), kit: lo.filter((w) => !String(w).startsWith('p:')), air: lo.filter((w) => String(w).startsWith('p:')).map((w) => ({ id: w.slice(2), lvl: p.planes[w.slice(2)].lvl })) }; }
 
   const api = { RANKS, rankOf, insignia, SKINS, skinById, drawSkin, CH, blankProfile, fixProfile, mkOf, challengeState, claimNew, recordGame, dailyState, dailyRecord, login, DAILY_XP, today, ensureEco, modSlots, airSlots, planePrice, upCap, upPrice, priceOf, buy, seatGear, START_GOLD };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.META = api;

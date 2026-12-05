@@ -4,41 +4,55 @@
   const SIZES = { quick: 8, long: 10, epic: 12 };
   function setSize(q) { Q = q === 10 || q === 12 ? q : 8; N = Q * 2; }
   const useG = (G) => setSize((G && G.q) || 8);
-  // Fleet slots: index = slot. Lengths are fixed so every fleet fits the same 8×8 zone.
-  const SHIPS = [
-    { k: 'carrier', n: 'Flagship', len: 4 },
-    { k: 'battleship', n: 'Heavy', len: 3 },
-    { k: 'cruiser', n: 'Escort', len: 3 },
-    { k: 'patrol', n: 'Light', len: 2 },
-  ];
+  // Ship classes: length = hit points. A fleet is 3–6 ships of any classes within a hull-point budget.
+  const CLASSES = {
+    carrier: { n: 'Carrier', len: 5, d: 'Launches airstrikes and all aircraft.' },
+    battleship: { n: 'Battleship', len: 4, d: 'Fires thunder strikes and incendiary shells.' },
+    cruiser: { n: 'Cruiser', len: 3, d: 'Carries cluster bombs and radar.' },
+    destroyer: { n: 'Destroyer', len: 3, d: 'Carries radar and the jammer.' },
+    submarine: { n: 'Submarine', len: 3, d: 'Fires torpedoes. Hidden from recon drones.' },
+    patrol: { n: 'Patrol boat', len: 2, d: 'Flies recon drones and runs damage control.' },
+  };
+  const CLS = Object.keys(CLASSES);
+  // Which ship class must be afloat to use each power-up. Aircraft all need a carrier.
+  const REQ = { air: ['carrier'], thunder: ['battleship'], incendiary: ['battleship'], cluster: ['cruiser'], radar: ['cruiser', 'destroyer'], jammer: ['destroyer'], torpedo: ['submarine'], drone: ['patrol'], repair: ['patrol'] };
+  const reqFor = (w) => (String(w).startsWith('p:') ? ['carrier'] : REQ[w] || null);
+  const capFor = (n) => 3 * n + 2;
+  const DEFAULT_COMP = { 3: ['std_carrier', 'std_cruiser', 'std_patrol'], 4: ['std_carrier', 'std_battleship', 'std_submarine', 'std_patrol'],
+    5: ['std_carrier', 'std_battleship', 'std_cruiser', 'std_submarine', 'std_patrol'], 6: ['std_carrier', 'std_battleship', 'std_cruiser', 'std_destroyer', 'std_submarine', 'std_patrol'] };
+  // Back-compat alias: the standard 4-ship fleet.
+  const SHIPS = DEFAULT_COMP[4].map((sid) => ({ k: sid, n: '', len: 0 }));
   const COLORS = ['#ff5a4e', '#3fa9ff', '#ffc53d', '#45e08a'];
 
   // Hull catalogue. armor: hits absorbed from the factory; armorMax: cap including upgrades; stealth: 1 hides from drones, 2 also from radar.
   const HULLS = {
-    std_carrier: { slot: 0, n: 'Carrier', price: 0, style: 'carrier', armorMax: 1, d: 'Standard-issue fleet carrier.' },
-    dreadnought: { slot: 0, n: 'Dreadnought', price: 2500, style: 'battle', trait: 'bigguns', armorMax: 2, d: 'Heavy guns: your shell hits earn +2 energy instead of +1.' },
-    vanguard: { slot: 0, n: 'Vanguard supercarrier', price: 3000, style: 'carrier', trait: 'airwing', armorMax: 1, d: 'Air wing: your first airstrike each battle is free.' },
-    overlord: { slot: 0, n: 'Overlord command ship', price: 4000, style: 'command', trait: 'command', armorMax: 2, d: 'Command: +1 extra energy every turn while afloat, and you can store 2 more.' },
-    phantom: { slot: 0, n: 'Phantom stealth carrier', price: 6000, style: 'stealth', stealth: 2, armorMax: 1, d: 'Built stealthy: invisible to radar and recon drones.' },
-    leviathan: { slot: 0, n: 'Leviathan arsenal ship', price: 9000, style: 'arsenal', trait: 'bigguns', armor: 1, armorMax: 2, d: 'Heavy guns plus factory armour that absorbs one hit.' },
-    std_battleship: { slot: 1, n: 'Battleship', price: 0, style: 'battle', armorMax: 1, d: 'Standard-issue battleship.' },
-    bulwark: { slot: 1, n: 'Bulwark heavy cruiser', price: 1500, style: 'cruiser', armor: 1, armorMax: 2, d: 'Factory armour absorbs the first hit.' },
-    sentinel: { slot: 1, n: 'Sentinel radar picket', price: 2000, style: 'picket', trait: 'spotter', armorMax: 1, d: 'Spotter: radar and recon drones cost 1 less energy while afloat.' },
-    tempest: { slot: 1, n: 'Tempest missile cruiser', price: 2500, style: 'missile', trait: 'missiles', armorMax: 1, d: 'Missile cells: thunder strikes and cluster bombs cost 1 less energy.' },
-    ironclad: { slot: 1, n: 'Ironclad monitor', price: 4500, style: 'monitor', armor: 2, armorMax: 3, d: 'Thick belt armour absorbs the first two hits.' },
-    std_cruiser: { slot: 2, n: 'Cruiser', price: 0, style: 'cruiser', armorMax: 1, d: 'Standard-issue cruiser.' },
-    viper: { slot: 2, n: 'Viper destroyer', price: 1200, style: 'destroyer', trait: 'retal', armorMax: 1, d: "Retaliation: when hit, fires a shell back into the attacker's zone." },
-    harbinger: { slot: 2, n: 'Harbinger minelayer', price: 1800, style: 'minelayer', trait: 'mines', armorMax: 1, d: 'Lays 2 mines in your waters. Shooting one drains 2 energy from the shooter.' },
-    skyshield: { slot: 2, n: 'Skyshield AA cruiser', price: 2200, style: 'aa', trait: 'flak', armorMax: 1, d: 'Flak: airstrikes, cluster bombs and thunder strikes on your zone lose one square.' },
-    ghost: { slot: 2, n: 'Ghost EW frigate', price: 2600, style: 'ew', trait: 'ew', stealth: 1, armorMax: 1, d: 'Hardened against jamming, hidden from drones, and your Jammer costs 1 less.' },
-    std_patrol: { slot: 3, n: 'Patrol boat', price: 0, style: 'patrol', armorMax: 0, d: 'Standard-issue patrol boat.' },
-    barracuda: { slot: 3, n: 'Barracuda torpedo boat', price: 900, style: 'patrol', trait: 'torp', armorMax: 1, d: 'Torpedoes cost 1 less energy while afloat.' },
-    mirage: { slot: 3, n: 'Mirage decoy tender', price: 1300, style: 'tender', trait: 'decoys', armorMax: 0, d: 'Drops 2 decoys that show up on enemy radar.' },
-    nautilus: { slot: 3, n: 'Nautilus submarine', price: 1500, style: 'sub', stealth: 2, armorMax: 0, d: 'Runs deep: invisible to radar and recon drones.' },
-    dart: { slot: 3, n: 'Dart hydrofoil', price: 2000, style: 'hydro', armor: 1, armorMax: 1, d: 'Evasive: dodges the first hit.' },
-    medic: { slot: 3, n: 'Medic repair tender', price: 2400, style: 'tender', trait: 'medic', armorMax: 0, d: 'At the start of your turn, repairs one damaged square anywhere in your fleet (twice per battle).' },
+    std_carrier: { cls: 'carrier', n: 'Carrier', price: 0, style: 'carrier', armorMax: 1, d: 'Standard-issue fleet carrier.' },
+    dreadnought: { cls: 'battleship', n: 'Dreadnought', price: 2500, style: 'battle', trait: 'bigguns', armorMax: 2, d: 'Heavy guns: your shell hits earn +2 energy instead of +1.' },
+    vanguard: { cls: 'carrier', n: 'Vanguard supercarrier', price: 3000, style: 'carrier', trait: 'airwing', armorMax: 1, d: 'Air wing: your first airstrike each battle is free.' },
+    overlord: { cls: 'battleship', n: 'Overlord command ship', price: 4000, style: 'command', trait: 'command', armorMax: 2, d: 'Command: +1 extra energy every turn while afloat, and you can store 2 more.' },
+    phantom: { cls: 'carrier', n: 'Phantom stealth carrier', price: 6000, style: 'stealth', stealth: 2, armorMax: 1, d: 'Built stealthy: invisible to radar and recon drones.' },
+    leviathan: { cls: 'battleship', n: 'Leviathan arsenal ship', price: 9000, style: 'arsenal', trait: 'bigguns', armor: 1, armorMax: 2, d: 'Heavy guns plus factory armour that absorbs one hit.' },
+    std_destroyer: { cls: 'destroyer', n: 'Destroyer', price: 0, style: 'destroyer', armorMax: 1, d: 'Standard-issue destroyer.' },
+    std_submarine: { cls: 'submarine', n: 'Submarine', price: 0, style: 'sub', stealth: 1, armorMax: 0, d: 'Standard-issue attack submarine. Hidden from recon drones.' },
+    std_battleship: { cls: 'battleship', n: 'Battleship', price: 0, style: 'battle', armorMax: 1, d: 'Standard-issue battleship.' },
+    bulwark: { cls: 'cruiser', n: 'Bulwark heavy cruiser', price: 1500, style: 'cruiser', armor: 1, armorMax: 2, d: 'Factory armour absorbs the first hit.' },
+    sentinel: { cls: 'destroyer', n: 'Sentinel radar picket', price: 2000, style: 'picket', trait: 'spotter', armorMax: 1, d: 'Spotter: radar and recon drones cost 1 less energy while afloat.' },
+    tempest: { cls: 'cruiser', n: 'Tempest missile cruiser', price: 2500, style: 'missile', trait: 'missiles', armorMax: 1, d: 'Missile cells: thunder strikes and cluster bombs cost 1 less energy.' },
+    ironclad: { cls: 'battleship', n: 'Ironclad monitor', price: 4500, style: 'monitor', armor: 2, armorMax: 3, d: 'Thick belt armour absorbs the first two hits.' },
+    std_cruiser: { cls: 'cruiser', n: 'Cruiser', price: 0, style: 'cruiser', armorMax: 1, d: 'Standard-issue cruiser.' },
+    viper: { cls: 'destroyer', n: 'Viper destroyer', price: 1200, style: 'destroyer', trait: 'retal', armorMax: 1, d: "Retaliation: when hit, fires a shell back into the attacker's zone." },
+    harbinger: { cls: 'destroyer', n: 'Harbinger minelayer', price: 1800, style: 'minelayer', trait: 'mines', armorMax: 1, d: 'Lays 2 mines in your waters. Shooting one drains 2 energy from the shooter.' },
+    skyshield: { cls: 'cruiser', n: 'Skyshield AA cruiser', price: 2200, style: 'aa', trait: 'flak', armorMax: 1, d: 'Flak: airstrikes, cluster bombs and thunder strikes on your zone lose one square.' },
+    ghost: { cls: 'destroyer', n: 'Ghost EW frigate', price: 2600, style: 'ew', trait: 'ew', stealth: 1, armorMax: 1, d: 'Hardened against jamming, hidden from drones, and your Jammer costs 1 less.' },
+    std_patrol: { cls: 'patrol', n: 'Patrol boat', price: 0, style: 'patrol', armorMax: 0, d: 'Standard-issue patrol boat.' },
+    barracuda: { cls: 'patrol', n: 'Barracuda torpedo boat', price: 900, style: 'patrol', trait: 'torp', armorMax: 1, d: 'Torpedoes cost 1 less energy while afloat.' },
+    mirage: { cls: 'patrol', n: 'Mirage decoy tender', price: 1300, style: 'tender', trait: 'decoys', armorMax: 0, d: 'Drops 2 decoys that show up on enemy radar.' },
+    nautilus: { cls: 'submarine', n: 'Nautilus submarine', price: 1500, style: 'sub', stealth: 2, armorMax: 0, d: 'Runs deep: invisible to radar and recon drones.' },
+    dart: { cls: 'patrol', n: 'Dart hydrofoil', price: 2000, style: 'hydro', armor: 1, armorMax: 1, d: 'Evasive: dodges the first hit.' },
+    medic: { cls: 'patrol', n: 'Medic repair tender', price: 2400, style: 'tender', trait: 'medic', armorMax: 0, d: 'At the start of your turn, repairs one damaged square anywhere in your fleet (twice per battle).' },
   };
-  const STD = ['std_carrier', 'std_battleship', 'std_cruiser', 'std_patrol'];
+  const STD = ['std_carrier', 'std_battleship', 'std_cruiser', 'std_destroyer', 'std_submarine', 'std_patrol'];
+  const STD_OF = { carrier: 'std_carrier', battleship: 'std_battleship', cruiser: 'std_cruiser', destroyer: 'std_destroyer', submarine: 'std_submarine', patrol: 'std_patrol' };
   const MODULES = {
     fuel: { n: 'Extra fuel tanks', price: 800, d: 'Start each battle with 3 energy instead of 1.' },
     decoy: { n: 'Decoy pack', price: 900, d: 'Places 2 decoys in your waters that show up on enemy radar.' },
@@ -109,43 +123,50 @@
   const flak = (P) => hasMod(P, 'flak') || afloat(P, 'flak');
 
   function shipCells(x, y, len, dir) { const c = []; for (let i = 0; i < len; i++) c.push(dir === 'h' ? [x + i, y] : [x, y + i]); return c; }
-  function canPlace(fleet, z, cells, ignore) {
+  function canPlace(fleet, z, cells, ignore, touch) {
     const taken = new Set();
-    fleet.forEach((s, i) => { if (i === ignore) return; s.cells.forEach(([a, b]) => { for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) taken.add(key(a + dx, b + dy)); }); });
+    fleet.forEach((s, i) => { if (i === ignore) return; s.cells.forEach(([a, b]) => { if (touch) taken.add(key(a, b)); else for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) taken.add(key(a + dx, b + dy)); }); });
     return cells.every(([x, y]) => inBoard(x, y) && zoneOf(x, y) === z && !taken.has(key(x, y)));
   }
-  function randomFleet(z, rnd = Math.random) {
-    for (let attempt = 0; attempt < 200; attempt++) {
-      const [ox, oy] = origin(z); const fleet = []; let ok = true;
-      for (const s of SHIPS) {
-        let placed = false;
-        for (let t = 0; t < 100 && !placed; t++) {
-          const dir = rnd() < 0.5 ? 'h' : 'v'; const cells = shipCells(ox + Math.floor(rnd() * Q), oy + Math.floor(rnd() * Q), s.len, dir);
-          if (canPlace(fleet, z, cells)) { fleet.push({ k: s.k, dir, cells }); placed = true; }
-        }
-        if (!placed) { ok = false; break; }
-      }
+  const lensOf = (comp) => (comp || DEFAULT_COMP[4]).map((u) => CLASSES[HULLS[typeof u === 'string' ? u : u.sid] ? HULLS[typeof u === 'string' ? u : u.sid].cls : 'patrol'].len);
+  // lens: array of ship lengths (default the standard 4-ship fleet)
+  function randomFleet(z, lens, rnd = Math.random) {
+    if (typeof lens === 'function') { rnd = lens; lens = null; }
+    lens = (lens || lensOf(null)).slice(); const order = lens.map((l, i) => i).sort((a, b) => lens[b] - lens[a]);
+    for (let pass = 0; pass < 2; pass++) for (let attempt = 0; attempt < 300; attempt++) {
+      const [ox, oy] = origin(z); const fleet = new Array(lens.length); const placedList = []; let ok = true;
+      for (const i of order) { let placed = false;
+        for (let t = 0; t < 120 && !placed; t++) { const dir = rnd() < 0.5 ? 'h' : 'v'; const cells = shipCells(ox + Math.floor(rnd() * Q), oy + Math.floor(rnd() * Q), lens[i], dir);
+          if (canPlace(placedList, z, cells, -1, pass === 1)) { fleet[i] = { k: 's' + i, dir, cells }; placedList.push(fleet[i]); placed = true; } }
+        if (!placed) { ok = false; break; } }
       if (ok) return fleet;
     }
     throw new Error('could not place fleet');
   }
-  function validFleet(fleet, z) {
-    if (!Array.isArray(fleet) || fleet.length !== SHIPS.length) return false;
-    for (let i = 0; i < SHIPS.length; i++) {
-      const s = fleet[i];
-      if (!s || s.k !== SHIPS[i].k || !Array.isArray(s.cells) || s.cells.length !== SHIPS[i].len) return false;
-      if (!canPlace(fleet.slice(0, i), z, s.cells)) return false;
-    }
+  function validFleet(fleet, z, lens) {
+    lens = lens || lensOf(null);
+    if (!Array.isArray(fleet) || fleet.length !== lens.length) return false;
+    for (let i = 0; i < lens.length; i++) { const s = fleet[i];
+      if (!s || !Array.isArray(s.cells) || s.cells.length !== lens[i]) return false;
+      const c = s.cells; const hz = c.every(([x, y]) => y === c[0][1]), vt = c.every(([x, y]) => x === c[0][0]); if (!hz && !vt) return false;
+      if (!canPlace(fleet.slice(0, i), z, s.cells, -1, true)) return false; }
     return true;
   }
-  function cleanKit(kit) {
-    const k = (Array.isArray(kit) ? kit : DEFAULT_KIT).filter((w, i, a) => SPECIALS.includes(w) && a.indexOf(w) === i).slice(0, 3);
-    return k.length ? k : DEFAULT_KIT.slice();
+  function cleanKit(kit, max = 4) {
+    return (Array.isArray(kit) ? kit : DEFAULT_KIT).filter((w, i, a) => SPECIALS.includes(w) && a.indexOf(w) === i).slice(0, max);
   }
-  // ships: [{sid, armor, stealth, crew}] per slot (upgrade levels) → per-slot stats
-  function shipStats(slot, u) {
-    u = u || {}; const sid = HULLS[u.sid] && HULLS[u.sid].slot === slot ? u.sid : STD[slot]; const h = HULLS[sid];
-    return { sid, n: h.n, style: h.style, trait: h.trait || null,
+  // Fleet composition: [{sid, armor, stealth, crew}] (or hull ids). Returns a legal comp for n ships within the hull-point cap.
+  function cleanComp(comp, n) {
+    n = Math.max(3, Math.min(6, n | 0 || 4)); let c = (Array.isArray(comp) ? comp : []).map((u) => (typeof u === 'string' ? { sid: u } : u || {})).filter((u) => HULLS[u.sid]).slice(0, n);
+    const total = (cc) => cc.reduce((a, u) => a + CLASSES[HULLS[u.sid].cls].len, 0);
+    if (c.length !== n || total(c) > capFor(n)) c = DEFAULT_COMP[n].map((sid) => ({ sid }));
+    return c;
+  }
+  // u: {sid, armor, stealth, crew} (upgrade levels) → ship stats
+  function shipStats(u) {
+    if (typeof u === 'number') u = arguments[1];
+    u = u || {}; const sid = HULLS[u.sid] ? u.sid : 'std_patrol'; const h = HULLS[sid];
+    return { sid, cls: h.cls, n: h.n, style: h.style, trait: h.trait || null,
       def: Math.max(0, Math.min(h.armorMax, (h.armor || 0) + (u.armor | 0))), stealth: Math.max(0, Math.min(2, (h.stealth || 0) + (u.stealth | 0))), crew: u.crew ? 1 : 0 };
   }
   const cleanMods = (m) => (Array.isArray(m) ? m : []).filter((x, i, a) => MODULES[x] && a.indexOf(x) === i).slice(0, 3);
@@ -160,23 +181,25 @@
 
   // players: [{id,name,bot,fleet,kit,mk,skin,rank,lvl,ships,mods}] — index = seat = zone. opts.stock strips purchased gear.
   function newGame(players, rnd = Math.random, opts = {}) {
-    setSize(opts.q || 8);
+    setSize(opts.q || 8); const nShips = Math.max(3, Math.min(6, opts.n | 0 || 4)), pu = Math.max(1, Math.min(4, opts.pu | 0 || 3));
     const ps = players.map((p, i) => {
-      const fleet0 = p.fleet || randomFleet(i, rnd);
+      let comp = cleanComp(p.ships, nShips); if (opts.stock) comp = comp.map((u) => ({ sid: STD_OF[HULLS[u.sid].cls] }));
+      const lens = lensOf(comp); const fleet0 = validFleet(p.fleet, i, lens) ? p.fleet : randomFleet(i, lens, rnd);
+      const kit = cleanKit(p.kit, pu); const air = opts.stock ? [] : cleanAir(p.air).slice(0, Math.max(0, pu - kit.length));
       const P = {
-        id: p.id, name: p.name, bot: !!p.bot, color: COLORS[i], skin: p.skin || 'standard', rank: p.rank | 0,
-        kit: cleanKit(p.kit), mk: p.mk && typeof p.mk === 'object' ? p.mk : {}, lvl: p.lvl == null ? 1 : p.lvl,
-        mods: opts.stock ? [] : cleanMods(p.mods), air: opts.stock ? [] : cleanAir(p.air), energy: 1, alive: true, hits: 0, shots: 0, airUsed: false, medic: 0, mines: [], decoys: [],
+        id: p.id, name: p.name, bot: !!p.bot, color: COLORS[i], skin: p.skin || 'standard', rank: p.rank | 0, flag: String(p.flag || '').slice(0, 18),
+        kit, mk: p.mk && typeof p.mk === 'object' ? p.mk : {}, lvl: p.lvl == null ? 1 : p.lvl,
+        mods: opts.stock ? [] : cleanMods(p.mods), air, energy: 1, alive: true, hits: 0, shots: 0, airUsed: false, medic: 0, mines: [], decoys: [],
         st: { use: {}, hitw: {}, sinks: 0, kills: 0, carriers: 0, lost: 0 },
       };
-      P.fleet = fleet0.map((s, j) => ({ k: s.k, dir: s.dir, cells: s.cells, ...shipStats(j, opts.stock ? null : (p.ships || [])[j]) }));
+      P.fleet = fleet0.map((s, j) => ({ k: 's' + j, dir: s.dir, cells: s.cells, ...shipStats(comp[j]) }));
       if (hasMod(P, 'fuel')) P.energy = 3;
       const nm = (afloat(P, 'mines') ? 2 : 0) + (hasMod(P, 'minefield') ? 2 : 0), nd = (afloat(P, 'decoys') ? 2 : 0) + (hasMod(P, 'decoy') ? 2 : 0);
       const fc = freeCells(P, i, rnd); P.mines = fc.slice(0, nm); P.decoys = fc.slice(nm, nm + nd);
       return P;
     });
     const G = {
-      v: 3, q: Q, gid: Math.floor(rnd() * 1e9).toString(36) + Date.now().toString(36), status: 'playing', players: ps, stock: !!opts.stock,
+      v: 4, q: Q, n: nShips, pu, gid: Math.floor(rnd() * 1e9).toString(36) + Date.now().toString(36), status: 'playing', players: ps, stock: !!opts.stock,
       turn: Math.floor(rnd() * ps.length), round: 1, shots: {}, radar: [], intel: [], sunk: [], out: [],
       winner: null, seq: 0, last: [], log: [], turnAt: Date.now(),
     };
@@ -236,9 +259,11 @@
     ev.push({ t: 'hit', x, y, by: me, p: res.p });
     if (shipHit(G, ship.cells) && !isSunk(G, res.p, res.i)) {
       ship.down = true; G.sunk.push({ p: res.p, i: res.i }); P.st.sinks++; victim.st.lost++;
-      if (res.i === 0) P.st.carriers++;
+      if (ship.cls === 'carrier') P.st.carriers++;
       if (hasMod(P, 'salvage')) P.energy = Math.min(maxEnergy(P), P.energy + 2);
-      ev.push({ t: 'sunk', p: res.p, i: res.i, by: me, k: ship.k, n: ship.n });
+      ev.push({ t: 'sunk', p: res.p, i: res.i, by: me, k: ship.k, n: ship.n, cls: ship.cls });
+      const lostPU = [...victim.kit, ...(victim.air || []).map((a) => 'p:' + a.id)].filter((w) => { const r = reqFor(w); return r && r.includes(ship.cls) && !victim.fleet.some((s) => !s.down && r.includes(s.cls)); });
+      if (lostPU.length && victim.fleet.some((s) => !s.down)) ev.push({ t: 'lostpu', p: res.p, cls: ship.cls, list: lostPU });
       G.log.push(P.name + ' sank ' + victim.name + "'s " + ship.n);
       if (victim.fleet.every((s) => shipHit(G, s.cells))) {
         victim.alive = false; P.st.kills++; G.out.push(res.p);
@@ -265,9 +290,12 @@
   }
   const lineCells = (x, y, dir) => areaCells('air', x, y, dir);
 
+  const hasReq = (P, w) => { const r = reqFor(w); return !r || P.fleet.some((s) => !s.down && r.includes(s.cls)); };
+  const reqText = (w) => { const r = reqFor(w); return r ? r.map((c) => CLASSES[c].n).join(' or ') : ''; };
   function check(G, me, w, x, y, dir) {
     useG(G);
     const P = G.players[me];
+    if (w !== 'fire' && !hasReq(P, w)) return 'You need a ' + reqText(w) + ' afloat for that';
     if (String(w).startsWith('p:')) {
       const id = w.slice(2), A = AIRCRAFT[id], pl = (P.air || []).find((a) => a.id === id);
       if (!A || !pl || A.passive) return 'That aircraft is not in your air wing';
@@ -343,7 +371,7 @@
       for (const [z, cs] of Object.entries(byZone)) {
         let left = cs.slice(); const pick = () => left.splice(Math.floor(Math.random() * left.length), 1)[0];
         if (flak(G.players[z]) && left.length >= 2) blocked.push(pick());
-        const hornet = (G.players[z].air || []).find((p) => p.id === 'hornet' && p.ready === 0);
+        const hornet = hasReq(G.players[z], 'p:hornet') && (G.players[z].air || []).find((p) => p.id === 'hornet' && p.ready === 0);
         if (hornet && left.length >= 1 && cs.length >= 2) { const c = pick(); blocked.push(c); hornet.ready = planeCd(G.players[z], 'hornet', hornet.lvl); capEv.push({ t: 'cap', p: +z, x: c[0], y: c[1] }); }
       }
       cells = cells.filter((c) => !blocked.includes(c));
@@ -401,7 +429,7 @@
   function botMove(G, me, rnd = Math.random) {
     useG(G);
     const P = G.players[me];
-    const can = (w) => (w === 'fire' || P.kit.includes(w)) && P.energy >= costOf(P, w);
+    const can = (w) => (w === 'fire' || P.kit.includes(w)) && P.energy >= costOf(P, w) && hasReq(P, w);
     const sunkCells = new Set();
     G.sunk.forEach(({ p, i }) => G.players[p].fleet[i].cells.forEach(([x, y]) => sunkCells.add(key(x, y))));
     const open = [];
@@ -438,7 +466,7 @@
       for (const [k, v] of dens) { const vv = v + rnd() * 0.5; if (vv > bv) { bv = vv; best = k; } }
       if (best && rnd() < 0.85) { const [x, y] = best.split(',').map(Number); return { type: 'fire', by: me, x, y }; }
     }
-    const readyP = (id) => (P.air || []).find((p) => p.id === id && p.ready === 0);
+    const readyP = (id) => hasReq(P, 'p:' + id) && (P.air || []).find((p) => p.id === id && p.ready === 0);
     if (lvl > 0 && readyP('poseidon') && rnd() < 0.7) return { type: 'sortie', plane: 'poseidon', by: me, x: 0, y: 0 };
     if (lvl > 0 && readyP('spirit')) { const l = open.filter(([x, y]) => areaCells('thunder', x, y).filter(([a, b]) => targetable(G, me, a, b)).length >= 7); if (l.length) { const c = l[Math.floor(rnd() * l.length)]; return { type: 'sortie', plane: 'spirit', by: me, x: c[0], y: c[1] }; } }
     if (lvl > 0 && readyP('dauntless') && rnd() < 0.7) { const l = []; open.forEach(([x, y]) => ['h', 'v'].forEach((d) => { if (areaCells('p:dive', x, y, d).every(([a, b]) => targetable(G, me, a, b))) l.push({ x, y, dir: d }); })); if (l.length) return { type: 'sortie', plane: 'dauntless', by: me, ...l[Math.floor(rnd() * l.length)] }; }
@@ -452,7 +480,7 @@
     return { type: 'fire', by: me, x: c[0], y: c[1] };
   }
 
-  const api = { AIRCRAFT, planeCd, cleanAir, SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
+  const api = { CLASSES, CLS, REQ, reqFor, reqText, hasReq, capFor, DEFAULT_COMP, STD_OF, cleanComp, lensOf, AIRCRAFT, planeCd, cleanAir, SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
     randomFleet, validFleet, newGame, act, check, botMove, targetable, shipAt, lineCells, areaCells, shipHit, costOf, isSunk, cleanKit, shipStats, maxEnergy, cleanMods };
   Object.defineProperty(api, 'N', { get: () => N }); Object.defineProperty(api, 'Q', { get: () => Q });
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FR = api;

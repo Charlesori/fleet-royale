@@ -45,6 +45,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .console{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:6px;backdrop-filter:blur(6px);max-width:100%;flex-wrap:wrap;justify-content:center}
 .wb{min-width:76px;height:52px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);display:grid;place-items:center;line-height:1;padding:4px 8px}
 .wb span{font-size:15px}.wb em{font-style:normal;font-size:12px;color:var(--acc)}
+.wb.lost em{color:#ff8a7a!important}.wb.lost{border-style:dashed}
 .wb.plane{border-color:rgba(255,210,63,.35)}.wb.plane em{color:#ffd23f}
 .wb.on{background:rgba(255,122,47,.18);border-color:var(--acc);box-shadow:inset 0 0 12px rgba(255,122,47,.35)}
 .wb:disabled{opacity:.35}
@@ -152,6 +153,10 @@ details ul{padding-left:18px;margin:8px 0}
       <div><label style="margin-bottom:6px">Enemy fleets</label><div class="seg" id="botCount"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3" class="on">3</button></div></div>
       <div><label style="margin-bottom:6px">Bot skill</label><div class="seg" id="botLvl"><button data-n="0">Easy</button><button data-n="1" class="on">Vet</button><button data-n="2">Adm</button></div></div>
     </div>
+    <div class="grid2">
+      <div><label style="margin-bottom:6px">Ships per fleet</label><div class="seg" id="fleetN"><button data-n="3">3</button><button data-n="4">4</button><button data-n="5">5</button><button data-n="6">6</button></div></div>
+      <div><label style="margin-bottom:6px">Power-ups</label><div class="seg" id="puN"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div></div>
+    </div>
     <div><label style="margin-bottom:6px">Battle size</label><div class="seg" id="seaSize"><button data-n="8" class="on">Quick 8×8</button><button data-n="10">Long 10×10</button><button data-n="12">Epic 12×12</button></div></div>
     <div><label style="margin-bottom:6px">Graphics</label><div class="seg" id="gfx"><button data-n="hi">High (glow, shadows)</button><button data-n="lo">Fast (older phones)</button></div></div>
     <button class="btn pri" id="btnBots">Battle bots</button>
@@ -182,6 +187,7 @@ details ul{padding-left:18px;margin:8px 0}
     <ul class="plist" id="lPlayers"></ul>
     <div class="row" id="hostCtl"><button class="btn" id="btnAddBot">Add bot</button><button class="btn" id="btnFair">Fair fight: off</button></div>
     <button class="btn hide" id="btnSize">Sea: Quick 8×8</button>
+    <div class="row hide" id="hostRules"><button class="btn" id="btnFleetN">Fleet: 4 ships</button><button class="btn" id="btnPU">Power-ups: 3</button></div>
     <button class="btn" id="btnInvFr">Invite friends</button>
     <button class="btn pri" id="btnStart">Start battle</button>
     <p class="note" id="lNote"></p>
@@ -189,6 +195,20 @@ details ul{padding-left:18px;margin:8px 0}
   </div>
 </section>
 
+<section class="scr hide" id="prep">
+  <div class="card wide">
+    <h2 class="logo" style="font-size:30px;text-align:left">FLEET ORDERS</h2>
+    <p class="note" id="prepRules"></p>
+    <h3 class="slothead">Your fleet · <span id="hp"></span></h3>
+    <p class="note">Pick any ship class for each place. Big ships carry the big weapons, but the hull-point limit keeps fleets fair.</p>
+    <div id="prepFleet" class="ilist"></div>
+    <h3 class="slothead">Power-ups · <span id="puc"></span></h3>
+    <p class="note">Each power-up works only while the ship that carries it is afloat.</p>
+    <div id="prepPU" class="ilist"></div>
+    <p class="err" id="prepErr"></p>
+    <div class="row"><button class="btn" id="prepBack">Back</button><button class="btn pri" id="prepGo">Deploy fleet</button></div>
+  </div>
+</section>
 <section class="scr hide" id="friends">
   <div class="card wide">
     <div style="display:flex;justify-content:space-between;align-items:center"><h2 class="logo" style="font-size:30px;text-align:left">FRIENDS</h2><button class="btn" id="btnFrClose" style="height:44px;padding:0 16px">Done</button></div>

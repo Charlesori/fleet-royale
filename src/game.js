@@ -567,6 +567,12 @@ function fly(from, to, dur, arc) {
   });
 }
 function launchPoint(G, by) {
+  if (by !== me && G.status !== 'over') {  // never reveal a hidden fleet: enemy fire comes from offshore, beyond their sea
+    const [ox, oy] = FR.origin(by), q = FR.Q, c = cell(ox + q / 2 - 0.5, oy + q / 2 - 0.5);
+    const out = c.clone().setY(0); if (out.lengthSq() < 0.01) out.set(0, 0, -1); out.normalize();
+    const side = V(-out.z, 0, out.x).multiplyScalar(rand(-q / 2, q / 2));
+    return c.add(out.multiplyScalar(q * 0.75 + 1.5)).add(side).setY(0.45);
+  }
   const P = G.players[by]; const alive = P.fleet.filter((s, i) => !G.sunk.some((q) => q.p === by && q.i === i));
   const s = (alive[0] || P.fleet[0]); const c = s.cells[0]; const v = cell(c[0], c[1]); v.y = 0.45; return v;
 }
@@ -874,7 +880,7 @@ async function playEvents(evs, G, prev) {
     else if (ev.t === 'spread') { toast('Fire spreads across the hull', '#ff7a2f', 1400); }
     else if (ev.t === 'hit') { const c = cell(ev.x, ev.y); explode(c, 1); SFX.boom(1); addMarker(ev.x, ev.y, 'h'); if (ev.p === me) buzz([60, 40, 120]); await wait(380); }
     else if (ev.t === 'miss') { const c = cell(ev.x, ev.y); splashFx(c); SFX.splash(); addMarker(ev.x, ev.y, 'm'); await wait(260); }
-    else if (ev.t === 'sunk') { const s = G.players[ev.p].fleet[ev.i], names = s.n || FR.SHIPS[ev.i].n;
+    else if (ev.t === 'sunk') { const s = G.players[ev.p].fleet[ev.i], names = s.n || 'ship';
       const final = evs.some((e) => e.t === 'elim' && e.p === ev.p);
       syncShips({ ...G, status: 'playing' }, true); const mesh = shipMeshes.get(ev.p + '-' + ev.i); const ctr = shipCenter(s);
       SFX.at(null).groan(); crewAbandon(mesh); oilSlick(ctr); buzz(ev.p === me ? [200, 80, 300] : 60);
@@ -910,6 +916,7 @@ async function playEvents(evs, G, prev) {
       fireball(V(c.x, 3, c.z), 0.5); SFX.at(c).jet(1.2); toast(nm(ev.p) + "'s Hornets shot down a bomber", FR.COLORS[ev.p], 1600); }
     else if (ev.t === 'sonobuoy') { G.players.forEach((P, z) => { if (z !== ev.by && P.alive) { const c = zoneCenter(z); ring(c, 0xffd23f, 5, 1.4, 0.6, 0.16); } }); SFX.ping();
       toast(ev.by === me ? 'Sonobuoys marked ' + ev.n + ' hidden ship square' + (ev.n === 1 ? '' : 's') : nm(ev.by) + ' dropped sonobuoys', ev.by === me ? '#ffd23f' : false, 2200); await wait(700); }
+    else if (ev.t === 'lostpu') { const names = ev.list.map((w) => winfo(w).n).join(', '); toast((ev.p === me ? 'Your ' : nm(ev.p) + "'s ") + FR.CLASSES[ev.cls].n.toLowerCase() + ' is gone: ' + names + ' lost', ev.p === me ? '#ff8a7a' : FR.COLORS[ev.p], 3200); if (ev.p === me) buzz([100, 50, 100]); await wait(500); }
     else if (ev.t === 'skip') { toast(nm(ev.p) + "'s turn was skipped"); }
     else if (ev.t === 'win') { const w = ev.p === me; toast(w ? 'Victory' : nm(ev.p) + ' wins', w ? '#ffc53d' : FR.COLORS[ev.p], 3000); w ? SFX.win() : SFX.lose(); }
   }
@@ -942,14 +949,16 @@ function renderHUD(G) {
     const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); chips.appendChild(c); });
   const Me = G.players[me]; const wl = $('#wlist'); wl.textContent = '';
   if (Me) {
-    if (myTurn && (isPlane(UI.weapon) ? !(Me.air || []).some((a) => 'p:' + a.id === UI.weapon && !a.ready) : FR.costOf(Me, UI.weapon) > Me.energy)) UI.weapon = 'fire';
+    if (myTurn && (!FR.hasReq(Me, UI.weapon) || (isPlane(UI.weapon) ? !(Me.air || []).some((a) => 'p:' + a.id === UI.weapon && !a.ready) : FR.costOf(Me, UI.weapon) > Me.energy))) UI.weapon = 'fire';
     ['fire', ...Me.kit].forEach((w) => { const b = document.createElement('button'); b.className = 'wb' + (UI.weapon === w ? ' on' : ''); b.dataset.w = w;
       const a = document.createElement('span'); a.textContent = FR.WEAPONS[w].n + ((Me.mk || {})[w] >= 2 ? ' II' : ''); const e = document.createElement('em'); const cst = FR.costOf(Me, w); e.textContent = cst ? cst + ' energy' : 'free';
-      b.append(a, e); b.disabled = !myTurn || cst > Me.energy || busy; b.onclick = () => { SFX.init(); SFX.click(); UI.weapon = w; UI.dir = (FR.WEAPONS[w].dirs || ['h'])[0]; UI.aim = null; showAim(); renderHUD(latest); }; wl.appendChild(b); });
+      const lostReq = w !== 'fire' && !FR.hasReq(Me, w); if (lostReq) { e.textContent = FR.reqText(w) + ' lost'; b.classList.add('lost'); }
+      b.append(a, e); b.disabled = !myTurn || cst > Me.energy || busy || lostReq; b.onclick = () => { SFX.init(); SFX.click(); UI.weapon = w; UI.dir = (FR.WEAPONS[w].dirs || ['h'])[0]; UI.aim = null; showAim(); renderHUD(latest); }; wl.appendChild(b); });
     (Me.air || []).forEach((pl) => { const A = FR.AIRCRAFT[pl.id]; const w = 'p:' + pl.id; const b = document.createElement('button'); b.className = 'wb plane' + (UI.weapon === w ? ' on' : '');
       const a = document.createElement('span'); a.textContent = A.n.split(' ')[0] + (pl.lvl > 1 ? ' ' + ['', '', 'II', 'III'][pl.lvl] : ''); const e = document.createElement('em');
       e.textContent = A.passive ? (pl.ready ? 'refuel ' + pl.ready : 'on patrol') : pl.ready ? pl.ready + ' turn' + (pl.ready > 1 ? 's' : '') : 'ready'; b.append(a, e);
-      b.disabled = A.passive || !myTurn || pl.ready > 0 || busy;
+      const lostC = !FR.hasReq(Me, w); if (lostC) { e.textContent = 'Carrier lost'; b.classList.add('lost'); }
+      b.disabled = A.passive || !myTurn || pl.ready > 0 || busy || lostC;
       b.onclick = () => { SFX.init(); SFX.click(); UI.weapon = w; UI.dir = (A.dirs || ['h'])[0]; UI.aim = A.kind === 'sonobuoy' ? [0, 0] : null; showAim(); renderHUD(latest); }; wl.appendChild(b); });
   }
   $('#btnFire').disabled = !myTurn || !UI.aim || busy;
@@ -1038,7 +1047,8 @@ function afterPump() {
 let placing = null;
 function startPlacement(players, onReady, q) {
   setBoard(q || 8);
-  placing = { fleet: FR.randomFleet(me), sel: -1, onReady, gear: (players[me] && players[me].ships) || [] };
+  const gear0 = (players[me] && players[me].ships) || FR.DEFAULT_COMP[4].map((sid) => ({ sid }));
+  placing = { fleet: FR.randomFleet(me, FR.lensOf(gear0)), sel: -1, onReady, gear: gear0 };
   const fake = { status: 'playing', players: players.map((p, i) => ({ ...p, fleet: i === me ? placing.fleet : [], alive: true, energy: 0 })), sunk: [], shots: {}, radar: [], intel: [], round: 1, out: [] };
   shown = null; latest = null; clearMarkers(); radarMarks.clear(); intelGroup.clear(); setZones(null, players); placing.fake = fake; drawPlacement();
   $('#weapons').classList.add('hide'); $('#placebar').classList.remove('hide'); $('#pReady').disabled = false; $('#pReady').textContent = 'READY';
@@ -1046,7 +1056,7 @@ function startPlacement(players, onReady, q) {
   $('#chips').textContent = ''; UI.view = 'mine'; viewZone(me); camGoal.phi = 0.8; MUSIC.setLevel(0);
 }
 function drawPlacement() {
-  placing.fake.players[me].fleet = placing.fleet.map((s, j) => ({ ...s, ...FR.shipStats(j, placing.gear[j]) })); syncShips(placing.fake);
+  placing.fake.players[me].fleet = placing.fleet.map((s, j) => ({ ...s, ...FR.shipStats(placing.gear[j]) })); syncShips(placing.fake);
   placing.fleet.forEach((s, i) => { const g = shipMeshes.get(me + '-' + i); if (!g) return; g.traverse((o) => { if (o.isMesh && o.userData.baseMat) {
     o.material = i === placing.sel ? (o.userData.selMat || (o.userData.selMat = (() => { const m = o.userData.baseMat.clone(); m.emissive = new THREE.Color(0xff7a2f); m.emissiveIntensity = 0.55; return m; })())) : o.userData.baseMat; } }); });
 }
@@ -1056,16 +1066,16 @@ function placeTap([x, y]) {
   if (idx >= 0) { placing.sel = idx === placing.sel ? -1 : idx; SFX.click(); drawPlacement(); const sp = placing.fake.players[me].fleet[idx]; $('#bSub').textContent = placing.sel >= 0 ? 'Selected: ' + (sp.n || FR.SHIPS[idx].n) + '. Tap a square to move it' : 'Tap a ship, then tap a square to move it'; return; }
   if (placing.sel < 0) { toast('Tap one of your ships first'); return; }
   const s = placing.fleet[placing.sel]; const cells = FR.shipCells(x, y, s.cells.length, s.dir);
-  if (!FR.canPlace(placing.fleet, me, cells, placing.sel)) { toast('It does not fit there. Ships need a gap and must stay in your zone'); return; }
+  if (!FR.canPlace(placing.fleet, me, cells, placing.sel, true)) { toast('It does not fit there. Ships must stay in your zone and not overlap'); return; }
   placing.fleet = placing.fleet.map((q, i) => (i === placing.sel ? { ...q, cells } : q)); SFX.splash(); drawPlacement();
 }
 $('#pRot').addEventListener('click', () => { if (!placing || placing.locked) return; if (placing.sel < 0) { toast('Tap one of your ships first'); return; }
   const s = placing.fleet[placing.sel]; const dir = s.dir === 'h' ? 'v' : 'h'; const [x, y] = s.cells[0]; const [ox, oy] = FR.origin(me);
   for (let sh = 0; sh < s.cells.length; sh++) { const cx = dir === 'h' ? Math.min(x, ox + FR.Q - s.cells.length) : x, cy = dir === 'v' ? Math.min(y, oy + FR.Q - s.cells.length) : y;
     for (const [tx, ty] of [[cx, cy], [cx - sh, cy], [cx, cy - sh], [cx + sh, cy], [cx, cy + sh]]) { const cells = FR.shipCells(tx, ty, s.cells.length, dir);
-      if (FR.canPlace(placing.fleet, me, cells, placing.sel)) { placing.fleet = placing.fleet.map((q, i) => (i === placing.sel ? { ...q, dir, cells } : q)); SFX.click(); drawPlacement(); return; } } }
+      if (FR.canPlace(placing.fleet, me, cells, placing.sel, true)) { placing.fleet = placing.fleet.map((q, i) => (i === placing.sel ? { ...q, dir, cells } : q)); SFX.click(); drawPlacement(); return; } } }
   toast('No room to rotate here'); });
-$('#pShuf').addEventListener('click', () => { if (!placing || placing.locked) return; placing.fleet = FR.randomFleet(me); placing.sel = -1; SFX.splash(); drawPlacement(); });
+$('#pShuf').addEventListener('click', () => { if (!placing || placing.locked) return; placing.fleet = FR.randomFleet(me, FR.lensOf(placing.gear)); placing.sel = -1; SFX.splash(); drawPlacement(); });
 $('#pReady').addEventListener('click', () => { if (!placing || placing.locked) return; audioOn(); SFX.click(); placing.sel = -1; drawPlacement(); placing.locked = true;
   $('#pReady').disabled = true; $('#pReady').textContent = 'WAITING'; placing.onReady(placing.fleet); });
 function endPlacement() { placing = null; shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); $('#placebar').classList.add('hide'); $('#weapons').classList.remove('hide'); }
@@ -1105,7 +1115,7 @@ const PROF = {
   },
   save() { const p = this.p; p.rank = META.rankOf(p.xp); store.set('fr-profile', JSON.stringify(p));
     if (BK.db && BK.uid) BK.db.doc('profiles/' + BK.uid).set(JSON.parse(JSON.stringify(p))).catch(() => {}); renderMe(); },
-  seatInfo() { const p = this.p; return { name: p.name, rank: META.rankOf(p.xp), skin: p.skin, kit: p.kit.slice(), mk: META.mkOf(p), ...META.seatGear(p) }; },
+  seatInfo(n = 4, pu = 3) { const p = this.p; return { name: p.name, rank: META.rankOf(p.xp), skin: p.skin, flag: p.flag || '', mk: META.mkOf(p), ...META.seatGear(p, n, pu) }; },
 };
 function renderMe() {
   const p = PROF.p, r = META.rankOf(p.xp), R = META.RANKS, nx = R[r + 1];
@@ -1130,11 +1140,11 @@ function chFor(reward) { return META.CH.find((c) => (reward.skin && c.reward.ski
 function shopBuy(kind, id, track) {
   const err = META.buy(PROF.p, kind, id, track); if (err) { toast(err); return; }
   SFX.notes([988, 1319], 'triangle', 0.07, 0.15); buzz(30);
-  if (kind === 'ship') { const sl = FR.HULLS[id].slot; PROF.p.fleet[sl] = id; toast(FR.HULLS[id].n + ' joins your fleet', '#ffd23f'); }
+  if (kind === 'ship') toast(FR.HULLS[id].n + ' added to your shipyard. Pick it when you build your fleet', '#ffd23f');
   else if (kind === 'skin') { PROF.p.skin = id; showDemo(); toast('New paint applied', '#ffd23f'); }
   else if (kind === 'module') { if (PROF.p.modsEq.length < META.modSlots(PROF.p)) PROF.p.modsEq.push(id); toast('Module installed', '#ffd23f'); }
   else if (kind === 'plane') toast(FR.AIRCRAFT[id].n + ' joins your air wing', '#ffd23f');
-  else if (kind === 'weapon') { if (PROF.p.kit.length < 3) PROF.p.kit.push(id); toast(FR.WEAPONS[id].n + ' added to your armory', '#ffd23f'); }
+  else if (kind === 'weapon') { if (PROF.p.loadout.length < 4) PROF.p.loadout.push(id); toast(FR.WEAPONS[id].n + ' added to your armory', '#ffd23f'); }
   else toast('Upgrade fitted', '#ffd23f');
   PROF.save(); renderHangar();
 }
@@ -1154,41 +1164,40 @@ async function renderHangar() {
     body.appendChild(lad);
   } else if (htab === 'shipyard') {
     body.appendChild(el('p', 'note', 'Buy ships with gold and swap them into your fleet. Each slot has a fixed size, so any ship fits its slot. Upgrades stay with the ship.'));
-    FR.SHIPS.forEach((slot, si) => {
-      body.appendChild(el('h3', 'slothead', slot.n + ' slot · ' + slot.len + ' squares'));
-      Object.entries(FR.HULLS).filter(([, h]) => h.slot === si).sort((a, b) => a[1].price - b[1].price).forEach(([sid, h]) => {
-        const own = p.ships[sid], inF = p.fleet[si] === sid, st = FR.shipStats(si, own ? { sid, ...own } : { sid });
-        const card = el('div', 'it' + (inF ? ' on' : '') + (own ? '' : ' lock')); card.style.opacity = 1;
+    Object.entries(FR.CLASSES).forEach(([cls, C]) => {
+      body.appendChild(el('h3', 'slothead', C.n + ' · ' + C.len + ' squares'));
+      body.appendChild(el('p', 'note', C.d));
+      Object.entries(FR.HULLS).filter(([, h]) => h.cls === cls).sort((a, b) => a[1].price - b[1].price).forEach(([sid, h]) => {
+        const own = p.ships[sid], st = FR.shipStats(own ? { sid, ...own } : { sid });
+        const card = el('div', 'it' + (own ? '' : ' lock')); card.style.opacity = 1;
         const tx = el('span', 'tx'); tx.appendChild(el('b', null, h.n));
         tx.appendChild(el('small', null, h.d + ' Armour ' + st.def + ', stealth ' + st.stealth + (st.crew ? ', damage crew' : '') + '.'));
         const acts = el('div', 'acts');
-        if (!own) { const b = el('button', 'buy', h.price + ' gold'); b.disabled = p.gold < h.price; b.onclick = () => shopBuy('ship', sid); acts.appendChild(b); }
+        if (!own) { const bb = el('button', 'buy', h.price + ' gold'); bb.disabled = p.gold < h.price; bb.onclick = () => shopBuy('ship', sid); acts.appendChild(bb); }
         else {
-          if (!inF) { const b = el('button', null, 'Put in fleet'); b.onclick = () => { p.fleet[si] = sid; SFX.click(); PROF.save(); renderHangar(); }; acts.appendChild(b); }
           [['armor', 'Armour'], ['stealth', 'Stealth'], ['crew', 'Damage crew']].forEach(([tr, label]) => {
             const cap = META.upCap(sid, tr), lv = own[tr] | 0; if (cap <= 0) return;
             if (lv >= cap) { acts.appendChild(el('span', 'tagk ok', label + ' max')); return; }
-            const pr = META.upPrice(sid, tr, lv + 1); const b = el('button', 'buy', label + ' ' + (lv + 1) + '/' + cap + ' · ' + pr); b.disabled = p.gold < pr; b.onclick = () => shopBuy('upgrade', sid, tr); acts.appendChild(b); });
+            const pr = META.upPrice(sid, tr, lv + 1); const bb = el('button', 'buy', label + ' ' + (lv + 1) + '/' + cap + ' · ' + pr); bb.disabled = p.gold < pr; bb.onclick = () => shopBuy('upgrade', sid, tr); acts.appendChild(bb); });
         }
-        tx.appendChild(acts); card.appendChild(tx); card.appendChild(el('span', 'tagk' + (inF ? ' ok' : ''), inF ? 'in fleet' : own ? 'owned' : 'for sale')); body.appendChild(card);
+        tx.appendChild(acts); card.appendChild(tx); card.appendChild(el('span', 'tagk' + (own ? ' ok' : ''), own ? 'owned' : 'for sale')); body.appendChild(card);
       });
     });
   } else if (htab === 'arsenal') {
-    body.appendChild(el('p', 'note', 'Pick up to 3 special weapons to take into battle. Shells are always loaded. Buy weapons with gold, or win them through challenges. Loadout: ' + p.kit.map((w) => FR.WEAPONS[w].n).join(', ')));
+    body.appendChild(el('p', 'note', 'Power-ups only work while the ship that carries them is afloat. You pick which ones to take on the Fleet Orders screen before each battle; tap here to set your favourites. Favourites: ' + (p.loadout.map((w) => winfo(w).n).join(', ') || 'none')));
     const mk = META.mkOf(p);
-    FR.SPECIALS.forEach((w) => { const W = FR.WEAPONS[w], un = p.unlocked.weapons.includes(w), inKit = p.kit.includes(w), ch = chFor({ weapon: w });
+    FR.SPECIALS.forEach((w) => { const W = FR.WEAPONS[w], un = p.unlocked.weapons.includes(w), inKit = p.loadout.includes(w), ch = chFor({ weapon: w });
       const cost = Math.max(1, W.cost - (mk[w] ? 1 : 0));
-      const it = item({ title: W.n + (mk[w] ? ' Mk II' : ''), sub: W.d + ' Costs ' + cost + ' energy.' + (!un && ch ? ' Free prize: ' + ch.d + '.' : ''), tag: !un ? 'locked' : inKit ? 'equipped' : 'tap to equip', ok: inKit, on: inKit,
-        onClick: un ? () => { if (inKit) { if (p.kit.length <= 1) return; p.kit = p.kit.filter((k) => k !== w); } else { if (p.kit.length >= 3) p.kit.shift(); p.kit.push(w); } SFX.click(); PROF.save(); renderHangar(); } : null });
+      const it = item({ title: W.n + (mk[w] ? ' Mk II' : ''), sub: W.d + ' Needs a ' + FR.reqText(w) + '. Costs ' + cost + ' energy.' + (!un && ch ? ' Free prize: ' + ch.d + '.' : ''), tag: !un ? 'locked' : inKit ? 'favourite' : 'tap to favourite', ok: inKit, on: inKit,
+        onClick: un ? () => { if (inKit) p.loadout = p.loadout.filter((k) => k !== w); else { if (p.loadout.length >= 4) p.loadout.shift(); p.loadout.push(w); } SFX.click(); PROF.save(); renderHangar(); } : null });
       if (!un) { const b = el('button', 'buy', W.price + ' gold'); b.disabled = p.gold < W.price; b.onclick = (e) => { e.stopPropagation(); shopBuy('weapon', w); }; it.querySelector('.tx').appendChild(b); b.style.justifySelf = 'start'; b.style.marginTop = '6px'; }
       body.appendChild(it); });
   } else if (htab === 'air') {
-    const slots = META.airSlots(p);
-    body.appendChild(el('p', 'note', 'Aircraft cost no energy: after each mission they need a few turns to refuel. Fly ' + slots + ' at a time' + (slots < 3 ? ' (more slots at Chief Petty Officer and Lieutenant Commander)' : '') + '. In flight: ' + (p.airEq.map((k) => FR.AIRCRAFT[k].n).join(', ') || 'none')));
-    Object.entries(FR.AIRCRAFT).sort((a, b) => a[1].price - b[1].price).forEach(([id, A]) => { const own = p.planes[id], eq = p.airEq.includes(id);
+    body.appendChild(el('p', 'note', 'Aircraft fly from your Carrier and cost no energy: after each mission they refuel for a few turns. Each plane you take counts as one power-up. If your carrier sinks, your aircraft are lost.'));
+    Object.entries(FR.AIRCRAFT).sort((a, b) => a[1].price - b[1].price).forEach(([id, A]) => { const own = p.planes[id], eq = p.loadout.includes('p:' + id);
       const cd = A.cd ? 'Refuels in ' + Math.max(2, A.cd - ((own ? own.lvl : 1) - 1)) + ' turns.' : 'Always on.';
-      const it = item({ title: A.n + (own && own.lvl > 1 ? ' ' + ['', '', 'II', 'III'][own.lvl] : ''), sub: A.d + ' ' + cd, tag: !own ? 'for sale' : eq ? 'in flight' : 'tap to fly', ok: eq, on: eq,
-        onClick: own ? () => { if (eq) p.airEq = p.airEq.filter((x) => x !== id); else { if (p.airEq.length >= slots) p.airEq.shift(); p.airEq.push(id); } SFX.click(); PROF.save(); renderHangar(); } : null });
+      const it = item({ title: A.n + (own && own.lvl > 1 ? ' ' + ['', '', 'II', 'III'][own.lvl] : ''), sub: A.d + ' ' + cd, tag: !own ? 'for sale' : eq ? 'favourite' : 'tap to favourite', ok: eq, on: eq,
+        onClick: own ? () => { if (eq) p.loadout = p.loadout.filter((x) => x !== 'p:' + id); else { if (p.loadout.length >= 4) p.loadout.shift(); p.loadout.push('p:' + id); } SFX.click(); PROF.save(); renderHangar(); } : null });
       const acts = el('div', 'acts');
       if (!own) { const pr = META.planePrice(id, 1); const b = el('button', 'buy', pr + ' gold'); b.disabled = p.gold < pr; b.onclick = (e) => { e.stopPropagation(); shopBuy('plane', id); }; acts.appendChild(b); }
       else if (own.lvl < 3 && A.cd) { const pr = META.planePrice(id, own.lvl + 1); const b = el('button', 'buy', 'Upgrade to ' + ['', '', 'II', 'III'][own.lvl + 1] + ' · ' + pr); b.disabled = p.gold < pr; b.onclick = (e) => { e.stopPropagation(); shopBuy('planeup', id); }; acts.appendChild(b); }
@@ -1343,8 +1352,44 @@ $('#chatClose').addEventListener('click', () => { CHAT.open = false; $('#chat').
 $('#chatSend').addEventListener('click', () => CHAT.send($('#chatIn').value));
 $('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') CHAT.send($('#chatIn').value); });
 
+/* ======================= FLEET ORDERS (pre-battle) ======================= */
+let prepCb = null, prepCtx = null;
+function openPrep(n, pu, q, cb) {
+  prepCb = cb; prepCtx = { n, pu, q }; const p = PROF.p; META.ensureEco(p);
+  ['home', 'lobby', 'over', 'friends'].forEach((s) => $('#' + s).classList.add('hide')); $('#top').classList.add('hide'); $('#bottom').classList.add('hide');
+  $('#prep').classList.remove('hide'); renderPrep();
+}
+function prepState() { const p = PROF.p, { n, pu } = prepCtx; const comp = p.comps[n]; const hp = comp.reduce((a, sid) => a + FR.CLASSES[FR.HULLS[sid].cls].len, 0);
+  const classes = new Set(comp.map((sid) => FR.HULLS[sid].cls)); return { comp, hp, cap: FR.capFor(n), classes, lo: p.loadout.slice(0, pu) }; }
+function renderPrep() {
+  const p = PROF.p, { n, pu, q } = prepCtx, st = prepState();
+  $('#prepRules').textContent = n + ' ships · max ' + st.cap + ' hull points · ' + pu + ' power-up' + (pu > 1 ? 's' : '') + ' · ' + q + '×' + q + ' sea';
+  $('#hp').textContent = st.hp + ' / ' + st.cap + ' hull points'; $('#hp').style.color = st.hp > st.cap ? '#ff8a7a' : '#45e08a';
+  const fl = $('#prepFleet'); fl.textContent = '';
+  const owned = Object.keys(FR.HULLS).filter((sid) => p.ships[sid]).sort((a, b) => FR.CLS.indexOf(FR.HULLS[a].cls) - FR.CLS.indexOf(FR.HULLS[b].cls) || FR.HULLS[a].price - FR.HULLS[b].price);
+  st.comp.forEach((sid, i) => { const row = el('div', 'it'); const h = FR.HULLS[sid], C = FR.CLASSES[h.cls];
+    const sq = el('span', 'tagk', C.len + ' sq'); sq.style.minWidth = '46px'; sq.style.textAlign = 'center'; row.appendChild(sq);
+    const sel = document.createElement('select'); sel.style.flex = '1'; sel.setAttribute('aria-label', 'Ship ' + (i + 1));
+    owned.forEach((o) => { const H = FR.HULLS[o]; const opt = el('option', null, FR.CLASSES[H.cls].n + ' (' + FR.CLASSES[H.cls].len + ') · ' + H.n); opt.value = o; if (o === sid) opt.selected = true; sel.appendChild(opt); });
+    sel.onchange = () => { p.comps[n][i] = sel.value; SFX.click(); PROF.save(); renderPrep(); };
+    row.appendChild(sel); fl.appendChild(row); });
+  const pl = $('#prepPU'); pl.textContent = '';
+  $('#puc').textContent = st.lo.length + ' / ' + pu + ' chosen';
+  const all = [...FR.SPECIALS.filter((w) => p.unlocked.weapons.includes(w)), ...Object.keys(p.planes).map((k) => 'p:' + k)];
+  all.forEach((w) => { const W = winfo(w), r = FR.reqFor(w) || [], ok = !r.length || r.some((c) => st.classes.has(c)), on = st.lo.includes(w);
+    const it = item({ title: W.n, sub: (isPlane(w) ? 'Aircraft · no energy · ' : FR.costOf(null, w) + ' energy · ') + 'needs ' + (FR.reqText(w) || 'nothing') + (ok ? '' : '. No ' + FR.reqText(w) + ' in your fleet!'), tag: on ? 'taking' : 'tap to take', ok: on && ok, on,
+      onClick: () => { let lo = p.loadout.filter((x) => x !== w); if (!on) { lo = [w, ...lo.filter((x) => st.lo.includes(x))].slice(0, pu).concat(lo.filter((x) => !st.lo.includes(x))); } p.loadout = lo.slice(0, 4); SFX.click(); PROF.save(); renderPrep(); } });
+    if (!ok) it.style.borderColor = '#ff8a7a'; pl.appendChild(it); });
+  if (!all.length) pl.appendChild(el('p', 'note', 'Unlock power-ups in the Hangar.'));
+  const bad = st.hp > st.cap ? 'Your fleet is over the hull-point limit. Swap a big ship for a smaller one.' : '';
+  $('#prepErr').textContent = bad || (st.lo.some((w) => { const r = FR.reqFor(w); return r && !r.some((c) => st.classes.has(c)); }) ? 'Some power-ups need a ship you have not brought. They will not work.' : '');
+  $('#prepGo').disabled = !!bad;
+}
+$('#prepGo').addEventListener('click', () => { audioOn(); SFX.click(); $('#prep').classList.add('hide'); const cb = prepCb; prepCb = null; cb && cb(); });
+$('#prepBack').addEventListener('click', () => { $('#prep').classList.add('hide'); if (mode === 'online') { NET.leave(); } leaveGame(); });
+
 /* ======================= SCREENS ======================= */
-function show(id) { ['home', 'lobby', 'over', 'friends'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
+function show(id) { $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
   $('#top').classList.toggle('hide', !inGame); $('#bottom').classList.toggle('hide', !inGame); $('#btnMenu').classList.toggle('hide', !inGame);
   $('#btnChat').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); $('#btnPTT').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); if (id === 'home') { $('#chat').classList.add('hide'); CHAT.open = false; } }
 function myName() { return PROF.p.name || 'Captain'; }
@@ -1369,7 +1414,9 @@ $('#btnName').addEventListener('click', () => {
 $('#name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnName').click(); });
 $$('#gfx button').forEach((b) => { b.classList.toggle('on', (b.dataset.n === 'hi') === QUALITY.hi); b.addEventListener('click', () => { QUALITY.hi = b.dataset.n === 'hi'; store.set('fr-gfx', b.dataset.n);
   $$('#gfx button').forEach((q) => q.classList.toggle('on', q === b)); sunLight.castShadow = QUALITY.hi; setupComposer(); resize(); }); });
-let botN = 3, botLvl = 1, seaQ = +(store.get('fr-sea') || 8);
+let botN = 3, botLvl = 1, seaQ = +(store.get('fr-sea') || 8), fleetN = +(store.get('fr-fleetn') || 4), puN = +(store.get('fr-pu') || 3);
+const segBind = (sel, cur, keyName, set) => $$(sel + ' button').forEach((b) => { b.classList.toggle('on', +b.dataset.n === cur); b.addEventListener('click', () => { set(+b.dataset.n); store.set(keyName, b.dataset.n); $$(sel + ' button').forEach((q) => q.classList.toggle('on', q === b)); }); });
+segBind('#fleetN', fleetN, 'fr-fleetn', (v) => (fleetN = v)); segBind('#puN', puN, 'fr-pu', (v) => (puN = v));
 const SIZE_N = { 8: 'Quick 8×8', 10: 'Long 10×10', 12: 'Epic 12×12' };
 $$('#seaSize button').forEach((b) => { b.classList.toggle('on', +b.dataset.n === seaQ); b.addEventListener('click', () => { seaQ = +b.dataset.n; store.set('fr-sea', seaQ); $$('#seaSize button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#botCount button').forEach((b) => b.addEventListener('click', () => { botN = +b.dataset.n; $$('#botCount button').forEach((q) => q.classList.toggle('on', q === b)); }));
@@ -1379,24 +1426,29 @@ const BOTNAMES = BOTS.map((b) => b.n);
 function resetBoard() { if (botTimer) { clearTimeout(botTimer); botTimer = null; } queue.length = 0; shown = null; latest = null; clearMarkers(); radarMarks.clear(); intelGroup.clear();
   shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); hideAim(); UI.weapon = 'fire'; placing = null; $('#toast').textContent = ''; CHAT.reset(); }
 const randSkin = () => META.SKINS[Math.floor(Math.random() * META.SKINS.length)].id;
-function botGear(lvl) {
+function botGear(lvl, n = 4, pu = 3) {
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
-  const ships = [0, 1, 2, 3].map((slot) => { const opts = Object.keys(FR.HULLS).filter((h) => FR.HULLS[h].slot === slot);
-    const sid = lvl === 0 || Math.random() < (lvl === 1 ? 0.6 : 0.2) ? FR.STD[slot] : pick(opts); return { sid, armor: lvl === 2 ? 1 : 0, stealth: 0, crew: lvl === 2 && Math.random() < 0.4 ? 1 : 0 }; });
+  const ships = FR.DEFAULT_COMP[n].map((std) => { const cls = FR.HULLS[std].cls; const opts = Object.keys(FR.HULLS).filter((h) => FR.HULLS[h].cls === cls);
+    const sid = lvl === 0 || Math.random() < (lvl === 1 ? 0.6 : 0.25) ? std : pick(opts); return { sid, armor: lvl === 2 ? 1 : 0, stealth: 0, crew: lvl === 2 && Math.random() < 0.4 ? 1 : 0 }; });
+  const classes = new Set(ships.map((u) => FR.HULLS[u.sid].cls));
   const mods = lvl === 0 ? [] : lvl === 1 ? [pick(['fuel', 'decoy', 'minefield', 'flak'])] : [pick(['sonar', 'reactor', 'gunnery']), pick(['flak', 'minefield', 'salvage'])];
-  const air = lvl === 2 ? [{ id: pick(['dauntless', 'poseidon', 'spirit']), lvl: 2 }, { id: 'hornet', lvl: 1 }] : lvl === 1 && Math.random() < 0.5 ? [{ id: pick(['dauntless', 'hornet']), lvl: 1 }] : [];
-  return { ships, mods, air };
+  const want = lvl === 0 ? ['radar'] : lvl === 1 ? ['air', 'radar', 'cluster', 'torpedo', 'p:dauntless'] : ['p:spirit', 'air', 'cluster', 'thunder', 'p:poseidon', 'drone', 'torpedo'];
+  const lo = want.filter((w) => { const r = FR.reqFor(w); return !r || r.some((c) => classes.has(c)); }).slice(0, pu);
+  return { ships, mods, kit: lo.filter((w) => !w.startsWith('p:')), air: lo.filter((w) => w.startsWith('p:')).map((w) => ({ id: w.slice(2), lvl: lvl === 2 ? 2 : 1 })) };
 }
-function botPlayer(i, name, lvl) { return { id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), kit: lvl === 0 ? ['radar'] : lvl === 1 ? ['air', 'radar', 'cluster'] : ['air', 'cluster', 'drone'], rank: 0, ...botGear(lvl) }; }
+function botPlayer(i, name, lvl, n = 4, pu = 3) { return { id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), rank: 0, ...botGear(lvl, n, pu) }; }
 
 function startLocal() {
   audioOn(); resetBoard(); mode = 'local'; me = 0;
   const names = [...BOTNAMES].sort(() => Math.random() - 0.5);
-  const si = PROF.seatInfo();
-  const players = [{ id: 'you', bot: false, ...si, name: myName() }, ...Array.from({ length: botN }, (_, i) => botPlayer(i + 1, names[i], botLvl))];
+  const n = fleetN, pu = puN, q = n >= 6 ? Math.max(seaQ, 10) : seaQ;
+  openPrep(n, pu, q, () => {
+  const si = PROF.seatInfo(n, pu);
+  const players = [{ id: 'you', bot: false, ...si, name: myName() }, ...Array.from({ length: botN }, (_, i) => botPlayer(i + 1, names[i], botLvl, n, pu))];
   show(null);
-  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q: seaQ }); G.diff = botLvl; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
-    setTimeout(() => { const s = 1 + Math.floor(Math.random() * botN); botSay(s, botP(players[s].name).start); }, 1500); }, seaQ);
+  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu }); G.diff = botLvl; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
+    setTimeout(() => { const s = 1 + Math.floor(Math.random() * botN); botSay(s, botP(players[s].name).start); }, 1500); }, q);
+  });
 }
 $('#btnBots').addEventListener('click', startLocal);
 $('#btnMenu').addEventListener('click', () => leaveGame());
@@ -1464,7 +1516,7 @@ const NET = {
       let code; for (let i = 0; i < 6; i++) { code = Array.from({ length: 5 }, () => CODECH[Math.floor(Math.random() * CODECH.length)]).join(''); const s = await this.ref(code).get(); if (!s.exists) break; }
       this.code = code; this.isHost = true;
       const roster = [{ id: BK.uid, bot: false, ...PROF.seatInfo(), name: myName() }];
-      await this.ref(code).set({ code, host: BK.uid, status: 'lobby', roster, G: null, created: Date.now(), qm: !!qm, q: qm ? 8 : seaQ });
+      await this.ref(code).set({ code, host: BK.uid, status: 'lobby', roster, G: null, created: Date.now(), qm: !!qm, q: qm ? 8 : fleetN >= 6 ? Math.max(seaQ, 10) : seaQ, n: qm ? 4 : fleetN, pu: qm ? 3 : puN });
       await this.seats(code).doc(BK.uid).set(this.seat());
       this.enter();
     } catch (e) { this.err(e); }
@@ -1510,7 +1562,7 @@ const NET = {
     if (d.status === 'lobby') { this.inPlacement = false; this.drawLobby(d); return; }
     if (me < 0) { toast('The lobby was full'); leaveGame(); return; }
     if (d.status === 'placing') {
-      if (!this.inPlacement) { this.inPlacement = true; resetBoardKeepChat(); show(null); startPlacement(this.roster.map((p) => ({ ...p })), (fleet) => this.ready(fleet), d.q || 8); }
+      if (!this.inPlacement) { this.inPlacement = true; resetBoardKeepChat(); show(null); openPrep(d.n || 4, d.pu || 3, d.q || 8, () => { this.myGear = PROF.seatInfo(d.n || 4, d.pu || 3); const ros = this.roster.map((p) => ({ ...p })); ros[me] = { ...ros[me], ...this.myGear }; show(null); startPlacement(ros, (fleet) => this.ready(fleet), d.q || 8); }); }
       if (this.isHost) setTimeout(() => this.hostTick(), 0);
       return;
     }
@@ -1525,7 +1577,8 @@ const NET = {
       if (this.isHost && p.bot) { const b = el('button', null, 'Remove'); b.onclick = () => this.write({ roster: this.roster.filter((q) => q !== p) }); li.appendChild(b); } ul.appendChild(li); });
     $('#hostCtl').classList.toggle('hide', !this.isHost); $('#btnStart').classList.toggle('hide', !this.isHost); $('#btnAddBot').disabled = this.roster.length >= 4; $('#btnStart').disabled = this.roster.length < 2;
     $('#btnFair').textContent = 'Fair fight: ' + (d.stock ? 'on' : 'off'); $('#btnSize').classList.toggle('hide', !this.isHost); $('#btnSize').textContent = 'Sea: ' + SIZE_N[d.q || 8];
-    if (!d.qm) $('#lNote').textContent = 'Sea: ' + SIZE_N[d.q || 8] + '. ' + (d.stock ? 'Fair fight is on: everyone sails stock ships with no modules. ' : '') + (this.isHost ? (this.roster.length < 2 ? 'Waiting for at least one more captain, or add a bot.' : 'Up to 4 fleets. Start when your crew is in.') : 'Waiting for the host to start…');
+    $('#hostRules').classList.toggle('hide', !this.isHost); $('#btnFleetN').textContent = 'Fleet: ' + (d.n || 4) + ' ships'; $('#btnPU').textContent = 'Power-ups: ' + (d.pu || 3);
+    if (!d.qm) $('#lNote').textContent = 'Sea: ' + SIZE_N[d.q || 8] + ', ' + (d.n || 4) + ' ships, ' + (d.pu || 3) + ' power-ups. ' + (d.stock ? 'Fair fight is on: everyone sails stock ships with no modules. ' : '') + (this.isHost ? (this.roster.length < 2 ? 'Waiting for at least one more captain, or add a bot.' : 'Up to 4 fleets. Start when your crew is in.') : 'Waiting for the host to start…');
     CHAT.targets();
   },
   write(patch) { const code = this.code;
@@ -1540,15 +1593,15 @@ const NET = {
     }
     if (d.status === 'placing' && this.seatDocs) {
       const humans = d.roster.filter((p) => !p.bot); const seats = Object.fromEntries(this.seatDocs.map((s) => [s.id, s]));
-      const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready && FR.validFleet(s.fleet, d.roster.indexOf(p)); });
+      const n = d.n || 4, pu = d.pu || 3; const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready && FR.validFleet(s.fleet, d.roster.indexOf(p), FR.lensOf(FR.cleanComp(s.ships, n))); });
       if (allReady && !this.started) { this.started = true;
-        const G = FR.newGame(d.roster.map((p) => ({ ...p, fleet: p.bot ? null : seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8 });
+        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu });
         await this.write({ status: 'playing', G }); }
     }
   },
   addBot() { const used = new Set(this.roster.map((p) => p.name)); const n = BOTNAMES.find((b) => !used.has(b)) || 'Bot'; if (this.roster.length < 4) this.write({ roster: [...this.roster, botPlayer(Date.now(), n, botLvl)] }); },
   start() { if (this.roster.length >= 2) { this.started = false; this.write({ status: 'placing', G: null, qm: false }); } },
-  async ready(fleet) { try { await this.seats(this.code).doc(BK.uid).set({ ...this.seat({ ready: true, fleet }), name: this.roster[me].name }); $('#bSub').textContent = 'Waiting for the other captains…'; }
+  async ready(fleet) { try { await this.seats(this.code).doc(BK.uid).set({ ...this.seat({ ready: true, fleet }), ...(this.myGear || {}), fleet, ready: true, name: this.roster[me].name }); $('#bSub').textContent = 'Waiting for the other captains…'; }
     catch (e) { this.err(e); toast('Could not send your fleet'); placing.locked = false; $('#pReady').disabled = false; $('#pReady').textContent = 'READY'; } },
   push(G) { this.write({ G, status: G.status }); },
   sendVoice(to, b64, mime, dur) { if (!this.code) return; this.msgs(this.code).add({ from: BK.uid, name: (this.roster[me] || {}).name || PROF.p.name, seat: me, to, text: '(voice)', voice: b64, mime: String(mime).slice(0, 40), dur, at: Date.now() }).catch(() => toast('Radio message not sent')); },
@@ -1567,6 +1620,8 @@ $('#btnJoinShow').addEventListener('click', () => { $('#joinRow').classList.togg
 $('#btnJoin').addEventListener('click', () => NET.join($('#joinCode').value));
 $('#joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') NET.join($('#joinCode').value); });
 $('#btnAddBot').addEventListener('click', () => NET.addBot());
+$('#btnFleetN').addEventListener('click', () => { if (!NET.doc) return; NET.write({ n: { 3: 4, 4: 5, 5: 6, 6: 3 }[NET.doc.n || 4] }); });
+$('#btnPU').addEventListener('click', () => { if (!NET.doc) return; NET.write({ pu: { 1: 2, 2: 3, 3: 4, 4: 1 }[NET.doc.pu || 3] }); });
 $('#btnSize').addEventListener('click', () => { if (!NET.doc) return; const n = { 8: 10, 10: 12, 12: 8 }[NET.doc.q || 8]; NET.write({ q: n }); });
 $('#btnFair').addEventListener('click', () => { if (NET.doc) NET.write({ stock: !NET.doc.stock }); });
 $('#btnStart').addEventListener('click', () => NET.start());
@@ -1661,7 +1716,7 @@ setTimeout(() => UPD.check(), 2500); setInterval(() => { if (mode === 'home') UP
 document.addEventListener('visibilitychange', () => { if (!document.hidden && mode === 'home') UPD.check(); });
 
 /* ======================= BOOT ======================= */
-function showDemo() { const gear = META.seatGear(PROF.p); const G = { status: 'over', players: [0, 1, 2, 3].map((z) => ({ fleet: FR.randomFleet(z).map((s, j) => ({ ...s, ...FR.shipStats(j, z === 0 ? gear.ships[j] : botGear(2).ships[j]) })), skin: z === 0 ? PROF.p.skin : randSkin() })), sunk: [], shots: {}, radar: [], round: 1 };
+function showDemo() { FR.setSize(B); const gear = META.seatGear(PROF.p, 4, 3); const G = { status: 'over', players: [0, 1, 2, 3].map((z) => { const sh = z === 0 ? gear.ships : botGear(2).ships; return { fleet: FR.randomFleet(z, FR.lensOf(sh)).map((s, j) => ({ ...s, ...FR.shipStats(sh[j]) })), skin: z === 0 ? PROF.p.skin : randSkin() }; }), sunk: [], shots: {}, radar: [], round: 1 };
   shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); const m0 = me; me = 0; syncShips(G); me = m0; }
 setupComposer(); resize(); sunLight.castShadow = QUALITY.hi;
 setZones(null, [{}, {}, {}, {}]);
