@@ -1,0 +1,31 @@
+# CC0 sound sources fetched by .github/workflows/fetch-sounds.yml
+# OpenGameArt "Battle at sea" (CC0)
+https://opengameart.org/sites/default/files/cannon_fire_1.ogg
+https://opengameart.org/sites/default/files/cannon_hit_1.ogg
+https://opengameart.org/sites/default/files/cannon_hit_ship_short.ogg
+https://opengameart.org/sites/default/files/cannon_miss_1.ogg
+https://opengameart.org/sites/default/files/ship_destroyed_short.ogg
+# OpenGameArt CC0 singles and packs
+https://opengameart.org/sites/default/files/Chunky%20Explosion.mp3
+https://opengameart.org/sites/default/files/explosion_somewhere_far.mp3
+https://opengameart.org/sites/default/files/missile.wav
+https://opengameart.org/sites/default/files/sndfx.zip
+https://opengameart.org/sites/default/files/25-CC0-bang-sfx.zip
+# BigSoundBank (CC0) field recordings
+https://bigsoundbank.com/UPLOAD/mp3/1808.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1807.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1023.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1519.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1520.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1521.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1529.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1530.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0261.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1920.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0312.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0313.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0616.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0150.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0987.mp3
+https://bigsoundbank.com/UPLOAD/mp3/3004.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0589.mp3

@@ -1,0 +1,32 @@
+name: Fetch CC0 sound sources
+
+on:
+  push:
+    branches: [main]
+    paths: [assets/sfx-sources.txt]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download sources
+        run: |
+          mkdir -p assets/sfx-raw
+          cd assets/sfx-raw
+          grep -v '^#' ../sfx-sources.txt | grep -v '^$' | while read -r url; do
+            name=$(basename "$url" | sed 's/%20/_/g')
+            curl -sSL --fail --retry 3 -A "Mozilla/5.0" -o "$name" "$url" || echo "FAILED $url"
+          done
+          for z in *.zip; do [ -f "$z" ] && unzip -o -q "$z" -d "${z%.zip}" && rm "$z"; done
+          ls -la; du -sh .
+      - name: Commit
+        run: |
+          git config user.name "fleet-royale-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add assets/sfx-raw
+          git commit -m "Add fetched CC0 sound sources [skip ci]" || echo "nothing to commit"
+          git push

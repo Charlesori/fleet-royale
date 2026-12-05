@@ -3,6 +3,7 @@ name: Build Android beta
 on:
   push:
     branches: [main]
+    paths-ignore: [assets/**]
   workflow_dispatch:
 
 permissions:
