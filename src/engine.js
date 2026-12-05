@@ -63,7 +63,7 @@
     mirage: { cls: 'patrol', n: 'Mirage decoy tender', price: 1300, style: 'tender', trait: 'decoys', armorMax: 0, d: 'Drops 2 decoys that show up on enemy radar.' },
     nautilus: { cls: 'submarine', n: 'Nautilus submarine', price: 1500, style: 'sub', stealth: 2, armorMax: 0, d: 'Runs deep: invisible to radar and recon drones.' },
     dart: { cls: 'patrol', n: 'Dart hydrofoil', price: 2000, style: 'hydro', armor: 1, armorMax: 1, d: 'Evasive: dodges the first hit.' },
-    medic: { cls: 'patrol', n: 'Medic repair tender', price: 2400, style: 'tender', trait: 'medic', armorMax: 0, d: 'At the start of your turn, repairs one damaged square anywhere in your fleet (twice per battle).' },
+    medic: { cls: 'patrol', n: 'Medic hospital ship', price: 2400, style: 'hospital', trait: 'medic', armorMax: 0, d: 'At the start of your turn, repairs one damaged square anywhere in your fleet (twice per battle).' },
   };
   const STD = ['std_carrier', 'std_battleship', 'std_cruiser', 'std_destroyer', 'std_submarine', 'std_patrol'];
   const STD_OF = { carrier: 'std_carrier', battleship: 'std_battleship', cruiser: 'std_cruiser', destroyer: 'std_destroyer', submarine: 'std_submarine', patrol: 'std_patrol' };

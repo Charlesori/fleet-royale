@@ -441,7 +441,7 @@ function buildShip(k, len, color, skin, style) {
     else { add(box(0.5, 0.32, 0.16, HM), 0.2, 0.33, W * 0.42); add(box(0.3, 0.1, 0.17, M.glass), 0.2, 0.47, W * 0.42); add(cyl(0.02, 0.02, 0.4, M.dark), 0.25, 0.7, W * 0.42); }
     for (let i = 0; i < 3; i++) { const p = add(box(0.24, 0.05, 0.2, M.dark), -L * 0.35 + i * 0.4, 0.2, -0.1); const w = box(0.06, 0.02, 0.32, M.dark); w.position.copy(p.position); w.position.y += 0.03; g.add(w); }
     add(box(L * 0.85, 0.005, 0.02, M.white), 0, 0.178, -0.05);
-  } else if (sub) {
+  } else if (sub) { g.userData.sub = true;
     add(box(0.42, 0.26, 0.16, HM), -0.05, 0.12, 0); add(cyl(0.015, 0.015, 0.3, M.dark), -0.05, 0.38, 0); add(box(0.12, 0.02, 0.36, HM), -0.05, 0.2, 0);
   } else {
     add(new THREE.Mesh(deckGeo(L, W, H), style === 'battle' || style === 'monitor' || style === 'cruiser' ? deckMat('teak') : deckMat('steel')), 0, H * 0.75 + 0.005, 0); g.add(rails(L * 0.96, W, H * 0.75 + 0.06));
@@ -455,7 +455,14 @@ function buildShip(k, len, color, skin, style) {
     if (style === 'monitor') { tur(L * 0.12, 0.22, 1.8); add(box(L * 0.2, 0.18, W * 0.5, HM), -L * 0.25, 0.24, 0); add(cyl(0.025, 0.03, 0.4, M.dark), -L * 0.25, 0.5, 0); }
     else if (style === 'aa') { for (let i = 0; i < 4; i++) tur(L * (0.38 - i * 0.12) * (i % 2 ? -1 : 1), 0.2, 0.55, i % 2); }
     else if (style === 'missile' || style === 'arsenal') { for (let i = 0; i < (style === 'arsenal' ? 8 : 4); i++) add(box(0.12, 0.06, 0.12, M.dark), L * 0.36 - (i % 4) * 0.16, 0.18, i < 4 ? -0.08 : 0.08); if (style === 'arsenal') tur(-L * 0.38, 0.2, 1, true); }
-    else if (style === 'minelayer') { add(box(L * 0.3, 0.02, 0.04, M.dark), -L * 0.32, 0.17, 0.12); add(box(L * 0.3, 0.02, 0.04, M.dark), -L * 0.32, 0.17, -0.12); tur(L * 0.3, 0.2); }
+    else if (style === 'minelayer') { add(box(L * 0.3, 0.02, 0.04, M.dark), -L * 0.32, 0.17, 0.12); add(box(L * 0.3, 0.02, 0.04, M.dark), -L * 0.32, 0.17, -0.12); tur(L * 0.3, 0.2);
+      const mineM = new THREE.MeshStandardMaterial({ color: 0x1c1f1a, metalness: 0.6, roughness: 0.5 }); [0.12, -0.12].forEach((z) => { for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), mineM); m.position.set(-L * 0.18 - i * L * 0.08, 0.24, z); g.add(m);
+        for (let k = 0; k < 4; k++) { const sp = cyl(0.006, 0.006, 0.03, M.dark, 4); sp.position.set(m.position.x + Math.cos(k * 1.57) * 0.045, 0.22 + Math.sin(k * 1.57) * 0.045, z); sp.rotation.z = k * 1.57 + 1.57; g.add(sp); } } }); }
+    else if (style === 'hospital') { const white = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.6 }), red = new THREE.MeshBasicMaterial({ color: 0xd0201a });
+      hull.material = white; add(box(L * 0.45, 0.2, W * 0.7, white), 0, 0.27, 0); add(box(L * 0.25, 0.12, W * 0.6, white), -L * 0.05, 0.42, 0);
+      const cross = (x, y, z, ry, rx, sc) => { const c = new THREE.Group(); const a = new THREE.Mesh(new THREE.PlaneGeometry(0.16 * sc, 0.05 * sc), red), b = new THREE.Mesh(new THREE.PlaneGeometry(0.05 * sc, 0.16 * sc), red); c.add(a); c.add(b); c.position.set(x, y, z); c.rotation.set(rx || 0, ry || 0, 0); g.add(c); };
+      cross(0, 0.27, W * 0.36, 0, 0, 1.1); cross(0, 0.27, -W * 0.36, Math.PI, 0, 1.1); cross(-L * 0.05, 0.485, 0, 0, -Math.PI / 2, 1.4);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(L * 0.9, 0.03, W * 1.02), new THREE.MeshBasicMaterial({ color: 0x2a8a3a })); band.position.y = 0.1; g.add(band); }
     else if (style === 'tender') { add(cyl(0.02, 0.02, 0.5, M.dark), L * 0.2, 0.4, 0).rotation.z = -0.6; add(box(0.2, 0.12, 0.2, M.white), L * 0.32, 0.2, 0); }
     else if (style === 'hydro') { add(box(0.08, 0.02, W * 1.8, M.dark), L * 0.25, -0.12, 0); add(box(0.08, 0.02, W * 1.8, M.dark), -L * 0.25, -0.12, 0); tur(L * 0.3, 0.2, 0.7); }
     else {
@@ -771,7 +778,7 @@ function frameBody() {
       g.position.y = h - 0.05 - 1.4 * e; g.rotation.x = (u.roll || 0.4) * Math.min(1, k * 1.6); g.rotation.z = 0.32 * e; if (u.foam) u.foam.visible = k < 0.6;
       if (k > 0.35 && !u.scorched) { u.scorched = true; g.traverse((o) => { if (o.isMesh && o !== u.foam && o.material && o.material.color && !o.material.isMeshBasicMaterial) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); } }); }
       if (k < 1 && Math.random() < 0.5) { const p = g.localToWorld(V(rand(-0.5, 0.5) * (u.L || 1), 0.3, 0)); if (p.y > -0.1) { FX.spawn(0, p, V(rand(-.2, .2), rand(.8, 1.5), rand(-.2, .2)), rand(.5, .9), rand(.4, .7)); SMOKE.spawn(2, p.clone(), V(rand(-.2, .2), rand(.7, 1.3), rand(-.2, .2)), 3, rand(.5, .8)); } else SMOKE.spawn(3, p.setY(0.05), V(rand(-.3, .3), rand(.5, 1.2), rand(-.3, .3)), 0.7, 0.12); } }
-    else { const dm = g.userData.dmg || 0; g.position.y = h + 0.02 - dm * 0.07; g.rotation.z = Math.sin(T * 1.3 + b.x) * 0.04 + dm * 0.1; g.rotation.x = Math.sin(T * 1.1 + b.z) * 0.03 + dm * 0.08;
+    else { const dm = g.userData.dmg || 0; const dive = g.userData.sub && !dm ? -0.16 * Math.max(0, Math.min(1, (Math.sin(T * 0.3 + b.x * 1.7) - 0.1) * 2.5)) : 0; g.position.y = h + 0.02 - dm * 0.07 + dive; g.rotation.z = Math.sin(T * 1.3 + b.x) * 0.04 + dm * 0.1; g.rotation.x = Math.sin(T * 1.1 + b.z) * 0.03 + dm * 0.08;
       const sm = g.userData.smokes; if (sm && sm.length && Math.random() < 0.18 * sm.length) { const p = g.localToWorld(sm[Math.floor(Math.random() * sm.length)].clone()); SMOKE.spawn(2, p, V(rand(-.1, .1), rand(.5, .9), rand(-.1, .1)), 2.2, 0.28); if (Math.random() < 0.3) FX.spawn(0, p.clone(), V(rand(-.1, .1), rand(.3, .6), rand(-.1, .1)), rand(.2, .35), 0.3); } if (g.userData.foam) g.userData.foam.material.opacity = 0.5 + Math.sin(T * 2 + b.x) * 0.15; } });
   markers.children.forEach((g) => { const u = g.userData; g.position.y = waveH(u.x, u.z, T) * (u.r === 'm' ? 1 : 0.4); });
   emitAcc += dt; if (emitAcc > 0.06) { emitAcc = 0; burning.forEach((b) => { const sunk = b.sunk;
@@ -824,7 +831,7 @@ function setZones(G, players) {
     zoneU[z].value.set(c.r, c.g, c.b, p ? (G && p.alive === false ? 0.15 : 1) : 0); }
   if (islandsFor !== ps.length) { islandsFor = ps.length; islands.clear(); lighthouseLights = []; for (let z = ps.length; z < 4; z++) buildIsland(z); }
 }
-function shipVisible(G, p, i) { return p === me || REPLAY.on || G.status === 'over' || G.sunk.some((s) => s.p === p && s.i === i); }
+function shipVisible(G, p, i) { return (p === me && !WATCH.on) || REPLAY.on || G.status === 'over' || G.sunk.some((s) => s.p === p && s.i === i); }
 function syncShips(G, animate) {
   const want = new Set();
   G.players.forEach((P, p) => P.fleet.forEach((s, i) => { if (!shipVisible(G, p, i)) return; const k = p + '-' + i; want.add(k);
@@ -883,6 +890,14 @@ let evFx = null;
 function applyEventFx(k, on) { if (evFx === (on ? k : null)) return; if (evFx === 'fog' || evFx === 'squall') { WX.cur = null; WX.set((latest && latest.wx) || WX.pref()); } evFx = on ? k : null;
   if (!on) return; if (k === 'fog') { scene.fog.near = 6; scene.fog.far = 34; water.material.uniforms.uFog.value.copy(scene.fog.color); }
   if (k === 'squall') { WX.makeRain(); WX.rain.visible = true; WX.cur = 'storm'; water.material.uniforms.uAmp.value = 1.7; } }
+/* ---------- Live spectating: watch a friend's online battle (fog of war stays on) ---------- */
+const WATCH = { unsub: null, on: false, code: '',
+  async start(code, name) { if (!BK.db) return; audioOn(); this.stop(true); resetBoard(); mode = 'watch'; me = -1; this.on = true; this.code = code; show(null); $('#bottom').classList.add('hide'); $('#btnChat').classList.add('hide'); $('#btnPTT').classList.add('hide');
+    $('#replayBar').classList.remove('hide'); $('#rpInfo').textContent = 'Watching ' + String(name || 'a friend').slice(0, 14); $('#rpFast').classList.add('hide'); viewAll(); UI.view = 'all';
+    this.unsub = BK.db.doc('games/' + code).onSnapshot((snap) => { const d = snap.data(); if (!d) return; if (d.G) receive(d.G);
+      if (d.G && d.G.status === 'over') $('#rpInfo').textContent = d.G.players[d.G.winner].name + ' won the battle'; else if (!d.G) $('#rpInfo').textContent = 'Waiting for the battle to start…'; }, () => toast('Could not watch that battle')); },
+  stop(silent) { if (this.unsub) { this.unsub(); this.unsub = null; } if (!this.on) return; this.on = false; $('#rpFast').classList.remove('hide'); $('#replayBar').classList.add('hide'); me = 0; if (!silent) leaveGame(); },
+};
 /* ---------- Turn notifications (phone notification when it is your turn and the app is in the background) ---------- */
 const NOTIF = { asked: false, lastKey: '',
   plug() { return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications; },
@@ -1152,7 +1167,7 @@ function onTap(cx, cy) {
   if (UI.aim && UI.aim[0] === x && UI.aim[1] === y && winfo(UI.weapon).ends && !winfo(UI.weapon).dirs) { fireNow(); return; }
   UI.aim = c; SFX.click(); showAim(); renderHUD(G);
 }
-function fireNow() { if (REPLAY.on) return;
+function fireNow() { if (REPLAY.on || WATCH.on) return;
   const G = latest; if (!UI.aim || !G || busy) return; SFX.init();
   const a = isPlane(UI.weapon) ? { type: 'sortie', plane: UI.weapon.slice(2), by: me, x: UI.aim[0], y: UI.aim[1], dir: UI.dir } : { type: UI.weapon, by: me, x: UI.aim[0], y: UI.aim[1], dir: UI.dir };
   const r = FR.act(G, a); if (!r.ok) { toast(r.err); return; }
@@ -1772,12 +1787,12 @@ $('#btnMenu').addEventListener('click', () => leaveGame());
 function leaveGame() { if (evFx) applyEventFx(null, false); WX.set(WX.pref()); if (mode === 'online') NET.leave(); resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
   Object.assign(camGoal, { tx: 0, tz: 0, r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); }
 $('#btnHome').addEventListener('click', leaveGame);
-$('#btnReplay').addEventListener('click', () => REPLAY.start()); $('#rpStop').addEventListener('click', () => REPLAY.stop()); $('#rpFast').addEventListener('click', () => { REPLAY.fast = !REPLAY.fast; $('#rpFast').textContent = REPLAY.fast ? 'Normal speed' : 'Fast ×3'; });
+$('#btnReplay').addEventListener('click', () => REPLAY.start()); $('#rpStop').addEventListener('click', () => { if (WATCH.on) WATCH.stop(); else REPLAY.stop(); }); $('#rpFast').addEventListener('click', () => { REPLAY.fast = !REPLAY.fast; $('#rpFast').textContent = REPLAY.fast ? 'Normal speed' : 'Fast ×3'; });
 $('#btnView').addEventListener('click', () => { show(null); viewAll(); });
 $('#btnAgain').addEventListener('click', () => { if (mode === 'local' && latest && latest.camp != null) { const c = latest.camp, nx = latest.winner === me && c + 1 < CAMP.length && c + 1 <= campDone() ? c + 1 : c; startLocal({ camp: nx }); } else if (mode === 'local') startLocal(); else if (mode === 'online' && NET.isHost) NET.rematch(); else leaveGame(); });
 
 const iWon = (G) => G.winner === me || !!(G.teams && G.winTeam != null && G.teams[me] === G.winTeam);
-function finishGame(G) { if (REPLAY.on) return; if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
+function finishGame(G) { if (REPLAY.on || WATCH.on) return; if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
     if (first) p.camp = G.camp + 1; p.gold = (p.gold | 0) + (first ? m.gold : Math.round(m.gold / 4));
     if (first && m.skin && !p.unlocked.skins.includes(m.skin)) { p.unlocked.skins.push(m.skin); setTimeout(() => toast('Campaign complete! Admiralty ensign camo unlocked', '#ffc53d', 5000), 3500); }
     PROF.save(); setTimeout(() => toast('Mission cleared: +' + (first ? m.gold : Math.round(m.gold / 4)) + ' gold', '#ffc53d', 3500), 1500); } if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
@@ -1954,7 +1969,7 @@ $('#btnLeave').addEventListener('click', () => { store.del('fr-code'); leaveGame
 
 /* ======================= FRIENDS & PRESENCE ======================= */
 const PRES = {
-  last: 0, where() { return mode === 'online' && NET.doc ? (NET.doc.status === 'lobby' ? { st: 'lobby', code: NET.code } : { st: 'battle' }) : mode === 'local' ? { st: 'bots' } : { st: 'home' }; },
+  last: 0, where() { return mode === 'online' && NET.doc ? (NET.doc.status === 'lobby' ? { st: 'lobby', code: NET.code } : { st: 'battle', code: NET.code }) : mode === 'local' ? { st: 'bots' } : { st: 'home' }; },
   ping(force) { if (!BK.db || !BK.uid) return; const w = JSON.stringify(this.where()); if (!force && w === this.lw && Date.now() - this.last < 55000) return;
     this.lw = w; this.last = Date.now(); BK.db.doc('profiles/' + BK.uid).update({ seen: Date.now(), where: JSON.parse(w), name: PROF.p.name, tag: PROF.p.tag }).catch(() => {}); },
 };
@@ -1992,6 +2007,7 @@ const FRIENDS = {
       const dot = el('span'); dot.style.cssText = 'width:12px;height:12px;border-radius:50%;flex:none;background:' + (on ? '#45e08a' : '#55606c') + (on ? ';box-shadow:0 0 8px #45e08a' : '');
       const it = item({ title: f.name + (d ? ' · ' + META.RANKS[META.rankOf(+d.xp || 0)].n : ''), sub: status, left: dot });
       const acts = el('div', 'acts');
+      if (on && w.st === 'battle' && w.code && mode === 'home') { const b = el('button', 'buy', 'Watch'); b.onclick = () => WATCH.start(w.code, f.name); acts.appendChild(b); }
       if (on && w.st === 'lobby' && w.code && mode !== 'online') { const b = el('button', 'buy', 'Join'); b.onclick = () => { $('#friends').classList.add('hide'); NET.join(w.code); }; acts.appendChild(b); }
       if (on && mode === 'online' && NET.doc && NET.doc.status === 'lobby') { const b = el('button', 'buy', 'Invite'); b.onclick = () => this.invite(f); acts.appendChild(b); }
       const cd = el('button', null, 'Card'); cd.onclick = () => PCARD.open({ id: f.id, name: f.name, rank: d ? META.rankOf(+d.xp || 0) : 0 }); acts.appendChild(cd);
