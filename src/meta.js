@@ -248,9 +248,14 @@
     if (!Array.isArray(p.fleet) || p.fleet.length !== 4) p.fleet = FR.STD.slice();
     p.fleet = p.fleet.map((sid, i) => (FR.HULLS[sid] && FR.HULLS[sid].slot === i && p.ships[sid] ? sid : FR.STD[i]));
     p.mods = (Array.isArray(p.mods) ? p.mods : []).filter((m) => FR.MODULES[m]);
+    p.planes = p.planes && typeof p.planes === 'object' ? p.planes : {};
+    Object.keys(p.planes).forEach((k) => { if (!FR.AIRCRAFT[k]) delete p.planes[k]; });
+    p.airEq = (Array.isArray(p.airEq) ? p.airEq : []).filter((k, i, a) => p.planes[k] && a.indexOf(k) === i).slice(0, airSlots(p));
     p.modsEq = (Array.isArray(p.modsEq) ? p.modsEq : []).filter((m) => p.mods.includes(m)).slice(0, modSlots(p));
     return p;
   }
+  const airSlots = (p) => { const r = rankOf(p.xp || 0); return r >= 12 ? 3 : r >= 6 ? 2 : 1; };
+  const planePrice = (id, lvl) => (lvl <= 1 ? FR.AIRCRAFT[id].price : Math.round(FR.AIRCRAFT[id].price * 0.6 * (lvl - 1) / 50) * 50);
   const modSlots = (p) => (rankOf(p.xp || 0) >= 9 ? 3 : 2);
   const upCap = (sid, track) => { const h = FR.HULLS[sid]; return track === 'armor' ? h.armorMax - (h.armor || 0) : track === 'stealth' ? 2 - (h.stealth || 0) : 1; };
   const upPrice = (sid, track, lvl) => { const m = SLOT_MULT[FR.HULLS[sid].slot]; return Math.round((track === 'armor' ? 700 * lvl : track === 'stealth' ? 600 * lvl : 1200) * m / 50) * 50; };
@@ -268,6 +273,8 @@
     if (kind === 'ship') { if (p.ships[id]) return 'Already in your hangar'; price = priceOf(kind, id); }
     else if (kind === 'weapon') { if (p.unlocked.weapons.includes(id)) return 'Already unlocked'; price = priceOf(kind, id); }
     else if (kind === 'module') { if (p.mods.includes(id)) return 'Already owned'; price = priceOf(kind, id); }
+    else if (kind === 'plane') { if (p.planes[id]) return 'Already in your air wing'; price = planePrice(id, 1); }
+    else if (kind === 'planeup') { const pl = p.planes[id]; if (!pl) return 'Buy the aircraft first'; if (pl.lvl >= 3) return 'Fully upgraded'; price = planePrice(id, pl.lvl + 1); }
     else if (kind === 'skin') { const k = skinById(id); if (!k.price) return 'This camo is a challenge prize'; if (p.unlocked.skins.includes(id)) return 'Already owned'; price = k.price; }
     else if (kind === 'upgrade') { const u = p.ships[id]; if (!u) return 'Buy the ship first'; const lvl = (u[track] | 0) + 1; if (lvl > upCap(id, track)) return 'Fully upgraded'; price = upPrice(id, track, lvl); }
     else return 'Unknown item';
@@ -276,12 +283,14 @@
     if (kind === 'ship') p.ships[id] = { armor: 0, stealth: 0, crew: 0 };
     else if (kind === 'weapon') p.unlocked.weapons.push(id);
     else if (kind === 'module') p.mods.push(id);
+    else if (kind === 'plane') { p.planes[id] = { lvl: 1 }; if (p.airEq.length < airSlots(p)) p.airEq.push(id); }
+    else if (kind === 'planeup') p.planes[id].lvl++;
     else if (kind === 'skin') p.unlocked.skins.push(id);
     else if (kind === 'upgrade') p.ships[id][track] = (p.ships[id][track] | 0) + 1;
     return '';
   }
-  function seatGear(p) { ensureEco(p); return { ships: p.fleet.map((sid) => ({ sid, ...p.ships[sid] })), mods: p.modsEq.slice() }; }
+  function seatGear(p) { ensureEco(p); return { ships: p.fleet.map((sid) => ({ sid, ...p.ships[sid] })), mods: p.modsEq.slice(), air: p.airEq.map((id) => ({ id, lvl: p.planes[id].lvl })) }; }
 
-  const api = { RANKS, rankOf, insignia, SKINS, skinById, drawSkin, CH, blankProfile, fixProfile, mkOf, challengeState, claimNew, recordGame, dailyState, dailyRecord, login, DAILY_XP, today, ensureEco, modSlots, upCap, upPrice, priceOf, buy, seatGear, START_GOLD };
+  const api = { RANKS, rankOf, insignia, SKINS, skinById, drawSkin, CH, blankProfile, fixProfile, mkOf, challengeState, claimNew, recordGame, dailyState, dailyRecord, login, DAILY_XP, today, ensureEco, modSlots, airSlots, planePrice, upCap, upPrice, priceOf, buy, seatGear, START_GOLD };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.META = api;
 })(typeof self !== 'undefined' ? self : this);

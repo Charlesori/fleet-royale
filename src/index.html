@@ -45,11 +45,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .console{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:6px;backdrop-filter:blur(6px);max-width:100%;flex-wrap:wrap;justify-content:center}
 .wb{min-width:76px;height:52px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);display:grid;place-items:center;line-height:1;padding:4px 8px}
 .wb span{font-size:15px}.wb em{font-style:normal;font-size:12px;color:var(--acc)}
+.wb.plane{border-color:rgba(255,210,63,.35)}.wb.plane em{color:#ffd23f}
 .wb.on{background:rgba(255,122,47,.18);border-color:var(--acc);box-shadow:inset 0 0 12px rgba(255,122,47,.35)}
 .wb:disabled{opacity:.35}
 .fire{min-width:110px;height:52px;border-radius:12px;border:0;background:linear-gradient(#ff8f4a,#e2561c);font:400 20px 'Black Ops One',sans-serif;color:#fff;box-shadow:0 4px 0 #8f2f08,0 0 22px rgba(255,110,40,.5);letter-spacing:1px}
 .fire:active{transform:translateY(3px);box-shadow:0 1px 0 #8f2f08}
-@media(max-width:440px){.wb{min-width:0;flex:1}.console .fire{flex:1 1 100%}}
+@media(max-width:440px){.wb{min-width:70px;flex:1 1 22%;height:48px}.wb span{font-size:14px}.wb em{font-size:11px}.console .fire{flex:1 1 100%}}
 .fire:disabled{filter:grayscale(1);opacity:.45;box-shadow:none}
 .views{display:flex;gap:6px}
 .vb{height:36px;padding:0 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:14px}
@@ -237,7 +238,7 @@ select{font:600 16px Rajdhani,sans-serif;height:44px;border-radius:10px;border:1
   <div class="card wide">
     <div style="display:flex;justify-content:space-between;align-items:center"><h2 class="logo" style="font-size:30px;text-align:left">HANGAR</h2><button class="btn" id="btnHangarClose" style="height:44px;padding:0 16px">Done</button></div>
     <div class="gold" id="hGold"></div>
-    <div class="tabs" id="htabs"><button data-t="record" class="on">Service record</button><button data-t="shipyard">Shipyard</button><button data-t="arsenal">Armory</button><button data-t="modules">Modules</button><button data-t="camo">Paint shop</button><button data-t="daily">Daily</button><button data-t="challenges">Challenges</button><button data-t="board">Leaderboard</button></div>
+    <div class="tabs" id="htabs"><button data-t="record" class="on">Service record</button><button data-t="shipyard">Shipyard</button><button data-t="arsenal">Armory</button><button data-t="air">Air wing</button><button data-t="modules">Modules</button><button data-t="camo">Paint shop</button><button data-t="daily">Daily</button><button data-t="challenges">Challenges</button><button data-t="board">Leaderboard</button></div>
     <div id="hbody" class="ilist"></div>
   </div>
 </section>

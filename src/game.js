@@ -518,6 +518,36 @@ const jetGroup = () => { const g = new THREE.Group(); const body = cyl(0.06, 0.1
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 8), M.dark); nose.rotation.z = -Math.PI / 2; nose.position.x = 0.7; g.add(nose);
   const w = box(0.35, 0.02, 1.1, M.hull); g.add(w); const t = box(0.18, 0.02, 0.45, M.hull); t.position.x = -0.45; g.add(t);
   const f = box(0.18, 0.25, 0.02, M.hull); f.position.set(-0.47, 0.12, 0); g.add(f); return g; };
+function planeMesh(style) {
+  const g = new THREE.Group(), dark = M.dark, body = new THREE.MeshStandardMaterial({ color: style === 'stealth' ? 0x1b1e24 : 0x6d7883, metalness: 0.5, roughness: 0.5 });
+  if (style === 'stealth') { const sh = new THREE.Shape(); sh.moveTo(0.8, 0); sh.lineTo(-0.5, 1.1); sh.lineTo(-0.35, 0.4); sh.lineTo(-0.55, 0.2); sh.lineTo(-0.4, 0); sh.lineTo(-0.55, -0.2); sh.lineTo(-0.35, -0.4); sh.lineTo(-0.5, -1.1); sh.lineTo(0.8, 0);
+    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }), body); m.rotation.x = -Math.PI / 2; g.add(m); return g; }
+  const big = style === 'big'; const L = big ? 1.5 : 1.0, span = big ? 2.0 : 1.2;
+  const f = cyl(big ? 0.1 : 0.07, big ? 0.12 : 0.09, L, body, 10); f.rotation.z = Math.PI / 2; g.add(f);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(big ? 0.1 : 0.07, 0.25, 10), body); nose.rotation.z = -Math.PI / 2; nose.position.x = L / 2 + 0.12; g.add(nose);
+  const w = box(big ? 0.3 : 0.25, 0.02, span, body); w.position.x = big ? 0.05 : 0.1; g.add(w);
+  const t = box(0.15, 0.02, span * 0.4, body); t.position.x = -L / 2 + 0.05; g.add(t); const fin = box(0.15, 0.22, 0.02, body); fin.position.set(-L / 2 + 0.05, 0.11, 0); g.add(fin);
+  if (style === 'prop') { const pr = new THREE.Mesh(new THREE.CircleGeometry(0.16, 16), new THREE.MeshBasicMaterial({ color: 0xcccccc, transparent: true, opacity: 0.35, side: THREE.DoubleSide })); pr.rotation.y = Math.PI / 2; pr.position.x = L / 2 + 0.25; g.add(pr); }
+  if (big) [-0.55, -0.3, 0.3, 0.55].forEach((z) => { const e = cyl(0.05, 0.05, 0.22, dark, 8); e.rotation.z = Math.PI / 2; e.position.set(0.15, -0.06, z * span / 1.2); g.add(e); });
+  return g;
+}
+function planeRun(prev, ev, A) {
+  return new Promise((res) => {
+    const j = planeMesh(A.style); j.scale.setScalar(A.style === 'big' ? 1.1 : 1); scene.add(j);
+    const tgt = ev.x >= 0 ? cell(ev.x + (A.kind === 'dive' && ev.dir !== 'v' ? 0.5 : 0), ev.y + (A.kind === 'dive' && ev.dir === 'v' ? 0.5 : 0)) : V(0, 0, 0);
+    const start = launchPoint(prev, ev.by).setY(0.6), dirV = tgt.clone().sub(start).setY(0).normalize(); if (!isFinite(dirV.x)) dirV.set(1, 0, 0);
+    const from = start.clone(), to = tgt.clone().addScaledVector(dirV, 18).setY(A.kind === 'dive' ? 3 : 5);
+    const dur = 2.6; let fired = false; if (!SFX.at(tgt).sample(A.style === 'prop' ? 'prop' : 'jet', { gain: 0.9, dur: 3.2 })) SFX.jet(dur);
+    const p = new THREE.Vector3();
+    tween(dur, (k) => {
+      if (A.kind === 'dive') { const kk = Math.min(1, k / 0.45); p.lerpVectors(from, tgt, kk); p.y = k < 0.45 ? 0.6 + Math.sin(kk * Math.PI) * 4 + (1 - kk) * 0 : 0.8 + (k - 0.45) * 9; if (k >= 0.45) p.copy(tgt).addScaledVector(dirV, (k - 0.45) * 18).setY(0.8 + (k - 0.45) * 9); }
+      else { p.lerpVectors(from, to, k); p.y = 0.6 + Math.sin(Math.min(1, k * 2.2) * Math.PI / 2) * (A.style === 'big' ? 5 : 4); }
+      const look = p.clone().add(dirV); j.position.copy(p); j.lookAt(look); j.rotateY(-Math.PI / 2);
+      FX.spawn(6, p.clone().addScaledVector(dirV, -0.5), V(0, 0, 0), 0.3, A.style === 'stealth' ? 0.1 : 0.22);
+      if (!fired && k > (A.kind === 'dive' ? 0.42 : 0.38)) { fired = true; res(); }
+    }, () => scene.remove(j));
+  });
+}
 function airFly(ev) {
   return new Promise((res) => {
     const j = jetGroup(); scene.add(j); const c = cell(ev.x, ev.y); const dirV = ev.dir === 'h' ? V(1, 0, 0) : V(0, 0, 1);
@@ -662,7 +692,7 @@ function syncMarkers(G) {
   radarMarks.clear();
   G.radar.filter((r) => r.by === me && r.round >= G.round - 1).slice(-3).forEach((r) => { const c = cell(r.x, r.y);
     const s = textSprite(r.n ? r.n + ' contact' + (r.n > 1 ? 's' : '') : 'clear', r.n ? '#45e08a' : '#9fb3c8'); s.position.set(c.x, 1.3, c.z); radarMarks.add(s);
-    const sq = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ color: 0x45e08a, transparent: true, opacity: 0.1, depthWrite: false })); sq.rotation.x = -Math.PI / 2; sq.position.set(c.x, 0.14, c.z); radarMarks.add(sq); });
+    const sq = new THREE.Mesh(new THREE.PlaneGeometry(r.big ? 5 : 3, r.big ? 5 : 3), new THREE.MeshBasicMaterial({ color: 0x45e08a, transparent: true, opacity: 0.1, depthWrite: false })); sq.rotation.x = -Math.PI / 2; sq.position.set(c.x, 0.14, c.z); radarMarks.add(sq); });
   intelGroup.clear();
   (G.intel || []).filter((c) => c.by === me && !G.shots[FR.key(c.x, c.y)]).forEach((c) => { const m = new THREE.Mesh(diamondGeo, diamondMat); const p = cell(c.x, c.y); m.position.set(p.x, 0.9, p.z); intelGroup.add(m); });
 }
@@ -798,7 +828,7 @@ async function playEvents(evs, G, prev) {
       await cinematic(ctr, final ? 5600 : 4300, final, title, sub, FR.COLORS[ev.p]); }
     else if (ev.t === 'elim') { toast(ev.p === me ? 'Your fleet is destroyed' : nm(ev.p) + "'s fleet is destroyed", FR.COLORS[ev.p], 3000); SFX.boom(1.4); shake = 0.6; await wait(1200); }
     else if (ev.t === 'radar') { const c = cell(ev.x, ev.y); SFX.ping(); for (let i = 0; i < 3; i++) setTimeout(() => ring(c, 0x45e08a, 1.7, 1.2, 0.9, 0.16), i * 260);
-      for (let i = 0; i < 40; i++) { const a = rand(0, 6.28); FX.spawn(5, V(c.x, 0.2, c.z), V(Math.cos(a) * 2.2, 0.2, Math.sin(a) * 2.2), 0.7, 0.12); }
+      for (let i = 0; i < 40; i++) { const a = rand(0, 6.28); FX.spawn(5, V(c.x, 0.2, c.z), V(Math.cos(a) * 2.2 * (ev.big ? 1.7 : 1), 0.2, Math.sin(a) * 2.2 * (ev.big ? 1.7 : 1)), 0.7, 0.12); }
       if (ev.by === me) toast(ev.n ? 'Radar: ' + ev.n + ' ship square' + (ev.n > 1 ? 's' : '') + ' in range' : 'Radar: area is clear', true); else toast(nm(ev.by) + ' ran a radar sweep');
       await wait(900); }
     else if (ev.t === 'drone') { const from = launchPoint(prev, ev.by).setY(2.5), z = zoneCenter(ev.p).setY(2.5); const d = droneMesh(); scene.add(d); SFX.jet(1.4);
@@ -819,6 +849,11 @@ async function playEvents(evs, G, prev) {
       SFX.cannon(); toast(nm(ev.p) + "'s flak shot down a bomb", FR.COLORS[ev.p], 1500); }
     else if (ev.t === 'autorepair') { const c = cell(ev.x, ev.y); SFX.notes([523, 659, 784], 'sine', 0.08, 0.1); for (let i = 0; i < 30; i++) FX.spawn(5, V(c.x, 0.3, c.z), V(rand(-1, 1), rand(1, 2.5), rand(-1, 1)), 0.9, 0.12);
       toast(ev.p === me ? 'Your damage crew patched the hull' : nm(ev.p) + "'s crew repaired a ship", false, 1500); await wait(400); }
+    else if (ev.t === 'sortie') { const A = FR.AIRCRAFT[ev.plane]; toast(nm(ev.by) + ' launches the ' + A.n, FR.COLORS[ev.by], 1800); await planeRun(prev, ev, A); }
+    else if (ev.t === 'cap') { const c = cell(ev.x, ev.y); for (let i = 0; i < 30; i++) FX.spawn(1, V(c.x + rand(-1, 1), rand(2.5, 4), c.z + rand(-1, 1)), V(rand(-3, 3), rand(-1, 2), rand(-3, 3)), 0.5, 0.1);
+      fireball(V(c.x, 3, c.z), 0.5); SFX.at(c).jet(1.2); toast(nm(ev.p) + "'s Hornets shot down a bomber", FR.COLORS[ev.p], 1600); }
+    else if (ev.t === 'sonobuoy') { G.players.forEach((P, z) => { if (z !== ev.by && P.alive) { const c = zoneCenter(z); ring(c, 0xffd23f, 5, 1.4, 0.6, 0.16); } }); SFX.ping();
+      toast(ev.by === me ? 'Sonobuoys marked ' + ev.n + ' hidden ship square' + (ev.n === 1 ? '' : 's') : nm(ev.by) + ' dropped sonobuoys', ev.by === me ? '#ffd23f' : false, 2200); await wait(700); }
     else if (ev.t === 'skip') { toast(nm(ev.p) + "'s turn was skipped"); }
     else if (ev.t === 'win') { const w = ev.p === me; toast(w ? 'Victory' : nm(ev.p) + ' wins', w ? '#ffc53d' : FR.COLORS[ev.p], 3000); w ? SFX.win() : SFX.lose(); }
   }
@@ -831,6 +866,12 @@ const HINT = { fire: 'Tap an enemy square, then Fire', radar: 'Tap any square to
   cluster: 'Tap the top-left of a 2×2 block', incendiary: 'Tap an enemy square to set it ablaze', drone: "Tap any square in an enemy's zone", jammer: "Tap any square in the zone you want to jam",
   repair: 'Tap a damaged square on your own ship', thunder: 'Tap the centre of a 3×3 barrage' };
 function myTurnNow(G) { return G && G.status === 'playing' && G.turn === me && G.players[me] && G.players[me].alive; }
+const isPlane = (w) => String(w).startsWith('p:');
+const winfo = (w) => (isPlane(w) ? { n: FR.AIRCRAFT[w.slice(2)].n, dirs: FR.AIRCRAFT[w.slice(2)].dirs, ends: FR.AIRCRAFT[w.slice(2)].ends, kind: FR.AIRCRAFT[w.slice(2)].kind } : FR.WEAPONS[w]);
+const aimKey = (w) => (isPlane(w) ? 'p:' + FR.AIRCRAFT[w.slice(2)].kind : w);
+const wcost = (P, w) => (isPlane(w) ? 0 : FR.costOf(P, w));
+Object.assign(LABEL, { 'p:seahawk': 'SCAN', 'p:dauntless': 'DIVE', 'p:poseidon': 'LAUNCH', 'p:spirit': 'BOMB' });
+Object.assign(HINT, { 'p:seahawk': 'Tap the centre of a 5×5 sweep', 'p:dauntless': 'Tap the first of 2 squares, rotate to aim', 'p:poseidon': 'Press Launch: sonobuoys drop on every enemy zone', 'p:spirit': 'Tap the centre of a 3×3 bombing run' });
 function renderHUD(G) {
   if (!G) return;
   const myTurn = myTurnNow(G); const P = G.players[G.turn];
@@ -845,21 +886,27 @@ function renderHUD(G) {
     const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); chips.appendChild(c); });
   const Me = G.players[me]; const wl = $('#wlist'); wl.textContent = '';
   if (Me) {
-    if (myTurn && FR.costOf(Me, UI.weapon) > Me.energy) UI.weapon = 'fire';
+    if (myTurn && (isPlane(UI.weapon) ? !(Me.air || []).some((a) => 'p:' + a.id === UI.weapon && !a.ready) : FR.costOf(Me, UI.weapon) > Me.energy)) UI.weapon = 'fire';
     ['fire', ...Me.kit].forEach((w) => { const b = document.createElement('button'); b.className = 'wb' + (UI.weapon === w ? ' on' : ''); b.dataset.w = w;
       const a = document.createElement('span'); a.textContent = FR.WEAPONS[w].n + ((Me.mk || {})[w] >= 2 ? ' II' : ''); const e = document.createElement('em'); const cst = FR.costOf(Me, w); e.textContent = cst ? cst + ' energy' : 'free';
       b.append(a, e); b.disabled = !myTurn || cst > Me.energy || busy; b.onclick = () => { SFX.init(); SFX.click(); UI.weapon = w; UI.dir = (FR.WEAPONS[w].dirs || ['h'])[0]; UI.aim = null; showAim(); renderHUD(latest); }; wl.appendChild(b); });
+    (Me.air || []).forEach((pl) => { const A = FR.AIRCRAFT[pl.id]; const w = 'p:' + pl.id; const b = document.createElement('button'); b.className = 'wb plane' + (UI.weapon === w ? ' on' : '');
+      const a = document.createElement('span'); a.textContent = A.n.split(' ')[0] + (pl.lvl > 1 ? ' ' + ['', '', 'II', 'III'][pl.lvl] : ''); const e = document.createElement('em');
+      e.textContent = A.passive ? (pl.ready ? 'refuel ' + pl.ready : 'on patrol') : pl.ready ? pl.ready + ' turn' + (pl.ready > 1 ? 's' : '') : 'ready'; b.append(a, e);
+      b.disabled = A.passive || !myTurn || pl.ready > 0 || busy;
+      b.onclick = () => { SFX.init(); SFX.click(); UI.weapon = w; UI.dir = (A.dirs || ['h'])[0]; UI.aim = A.kind === 'sonobuoy' ? [0, 0] : null; showAim(); renderHUD(latest); }; wl.appendChild(b); });
   }
   $('#btnFire').disabled = !myTurn || !UI.aim || busy;
   $('#btnFire').textContent = LABEL[UI.weapon] || 'FIRE';
-  $('#vRot').classList.toggle('hide', !(myTurn && FR.WEAPONS[UI.weapon].dirs));
+  $('#vRot').classList.toggle('hide', !(myTurn && winfo(UI.weapon).dirs));
   updateSkip();
 }
 function hideAim() { UI.aim = null; reticles.forEach((r) => (r.visible = false)); radarBox.visible = false; }
 function showAim() {
   reticles.forEach((r) => (r.visible = false)); radarBox.visible = false; if (!UI.aim) return; const [x, y] = UI.aim;
-  if (UI.weapon === 'radar') { const c = cell(x, y); radarBox.position.set(c.x, 0.15, c.z); radarBox.visible = true; reticles[0].position.set(c.x, 0.15, c.z); reticles[0].visible = true; return; }
-  FR.areaCells(UI.weapon, x, y, UI.dir).forEach(([a, b], i) => { if (!FR.inBoard(a, b) || !reticles[i]) return; const c = cell(a, b); reticles[i].position.set(c.x, 0.15, c.z); reticles[i].visible = true; });
+  if (UI.weapon === 'radar' || UI.weapon === 'p:seahawk') { const c = cell(x, y); radarBox.scale.setScalar(UI.weapon === 'radar' ? 1 : 5 / 3); radarBox.position.set(c.x, 0.15, c.z); radarBox.visible = true; reticles[0].position.set(c.x, 0.15, c.z); reticles[0].visible = true; return; }
+  if (UI.weapon === 'p:poseidon') return;
+  FR.areaCells(aimKey(UI.weapon), x, y, UI.dir).forEach(([a, b], i) => { if (!FR.inBoard(a, b) || !reticles[i]) return; const c = cell(a, b); reticles[i].position.set(c.x, 0.15, c.z); reticles[i].visible = true; });
 }
 
 /* ======================= INPUT ======================= */
@@ -870,19 +917,20 @@ function onTap(cx, cy) {
   const G = latest; if (!myTurnNow(G) || busy) return;
   const [x, y] = c; const err = FR.check(G, me, UI.weapon, x, y, UI.dir);
   if (err) { toast(err); return; }
-  if (UI.aim && UI.aim[0] === x && UI.aim[1] === y && FR.WEAPONS[UI.weapon].ends && !FR.WEAPONS[UI.weapon].dirs) { fireNow(); return; }
+  if (UI.weapon === 'p:poseidon') return;
+  if (UI.aim && UI.aim[0] === x && UI.aim[1] === y && winfo(UI.weapon).ends && !winfo(UI.weapon).dirs) { fireNow(); return; }
   UI.aim = c; SFX.click(); showAim(); renderHUD(G);
 }
 function fireNow() {
   const G = latest; if (!UI.aim || !G || busy) return; SFX.init();
-  const a = { type: UI.weapon, by: me, x: UI.aim[0], y: UI.aim[1], dir: UI.dir };
+  const a = isPlane(UI.weapon) ? { type: 'sortie', plane: UI.weapon.slice(2), by: me, x: UI.aim[0], y: UI.aim[1], dir: UI.dir } : { type: UI.weapon, by: me, x: UI.aim[0], y: UI.aim[1], dir: UI.dir };
   const r = FR.act(G, a); if (!r.ok) { toast(r.err); return; }
   hideAim(); UI.weapon = 'fire';
   commit(r.G);
 }
 function commit(G) { receive(G); if (mode === 'online') NET.push(G); }
 $('#btnFire').addEventListener('click', fireNow);
-$('#vRot').addEventListener('click', () => { const ds = FR.WEAPONS[UI.weapon].dirs || ['h']; UI.dir = ds[(ds.indexOf(UI.dir) + 1) % ds.length]; showAim(); SFX.click();
+$('#vRot').addEventListener('click', () => { const ds = winfo(UI.weapon).dirs || ['h']; UI.dir = ds[(ds.indexOf(UI.dir) + 1) % ds.length]; showAim(); SFX.click();
   if (UI.aim && latest) { const e = FR.check(latest, me, UI.weapon, UI.aim[0], UI.aim[1], UI.dir); if (e) toast(e); } });
 $('#vAll').addEventListener('click', () => { UI.view = 'all'; viewAll(); });
 $('#vMine').addEventListener('click', () => { UI.view = 'mine'; viewZone(me); });
@@ -1029,6 +1077,7 @@ function shopBuy(kind, id, track) {
   if (kind === 'ship') { const sl = FR.HULLS[id].slot; PROF.p.fleet[sl] = id; toast(FR.HULLS[id].n + ' joins your fleet', '#ffd23f'); }
   else if (kind === 'skin') { PROF.p.skin = id; showDemo(); toast('New paint applied', '#ffd23f'); }
   else if (kind === 'module') { if (PROF.p.modsEq.length < META.modSlots(PROF.p)) PROF.p.modsEq.push(id); toast('Module installed', '#ffd23f'); }
+  else if (kind === 'plane') toast(FR.AIRCRAFT[id].n + ' joins your air wing', '#ffd23f');
   else if (kind === 'weapon') { if (PROF.p.kit.length < 3) PROF.p.kit.push(id); toast(FR.WEAPONS[id].n + ' added to your armory', '#ffd23f'); }
   else toast('Upgrade fitted', '#ffd23f');
   PROF.save(); renderHangar();
@@ -1076,6 +1125,18 @@ async function renderHangar() {
       const it = item({ title: W.n + (mk[w] ? ' Mk II' : ''), sub: W.d + ' Costs ' + cost + ' energy.' + (!un && ch ? ' Free prize: ' + ch.d + '.' : ''), tag: !un ? 'locked' : inKit ? 'equipped' : 'tap to equip', ok: inKit, on: inKit,
         onClick: un ? () => { if (inKit) { if (p.kit.length <= 1) return; p.kit = p.kit.filter((k) => k !== w); } else { if (p.kit.length >= 3) p.kit.shift(); p.kit.push(w); } SFX.click(); PROF.save(); renderHangar(); } : null });
       if (!un) { const b = el('button', 'buy', W.price + ' gold'); b.disabled = p.gold < W.price; b.onclick = (e) => { e.stopPropagation(); shopBuy('weapon', w); }; it.querySelector('.tx').appendChild(b); b.style.justifySelf = 'start'; b.style.marginTop = '6px'; }
+      body.appendChild(it); });
+  } else if (htab === 'air') {
+    const slots = META.airSlots(p);
+    body.appendChild(el('p', 'note', 'Aircraft cost no energy: after each mission they need a few turns to refuel. Fly ' + slots + ' at a time' + (slots < 3 ? ' (more slots at Chief Petty Officer and Lieutenant Commander)' : '') + '. In flight: ' + (p.airEq.map((k) => FR.AIRCRAFT[k].n).join(', ') || 'none')));
+    Object.entries(FR.AIRCRAFT).sort((a, b) => a[1].price - b[1].price).forEach(([id, A]) => { const own = p.planes[id], eq = p.airEq.includes(id);
+      const cd = A.cd ? 'Refuels in ' + Math.max(2, A.cd - ((own ? own.lvl : 1) - 1)) + ' turns.' : 'Always on.';
+      const it = item({ title: A.n + (own && own.lvl > 1 ? ' ' + ['', '', 'II', 'III'][own.lvl] : ''), sub: A.d + ' ' + cd, tag: !own ? 'for sale' : eq ? 'in flight' : 'tap to fly', ok: eq, on: eq,
+        onClick: own ? () => { if (eq) p.airEq = p.airEq.filter((x) => x !== id); else { if (p.airEq.length >= slots) p.airEq.shift(); p.airEq.push(id); } SFX.click(); PROF.save(); renderHangar(); } : null });
+      const acts = el('div', 'acts');
+      if (!own) { const pr = META.planePrice(id, 1); const b = el('button', 'buy', pr + ' gold'); b.disabled = p.gold < pr; b.onclick = (e) => { e.stopPropagation(); shopBuy('plane', id); }; acts.appendChild(b); }
+      else if (own.lvl < 3 && A.cd) { const pr = META.planePrice(id, own.lvl + 1); const b = el('button', 'buy', 'Upgrade to ' + ['', '', 'II', 'III'][own.lvl + 1] + ' · ' + pr); b.disabled = p.gold < pr; b.onclick = (e) => { e.stopPropagation(); shopBuy('planeup', id); }; acts.appendChild(b); }
+      if (acts.children.length) it.querySelector('.tx').appendChild(acts);
       body.appendChild(it); });
   } else if (htab === 'modules') {
     const slots = META.modSlots(p);
@@ -1267,7 +1328,8 @@ function botGear(lvl) {
   const ships = [0, 1, 2, 3].map((slot) => { const opts = Object.keys(FR.HULLS).filter((h) => FR.HULLS[h].slot === slot);
     const sid = lvl === 0 || Math.random() < (lvl === 1 ? 0.6 : 0.2) ? FR.STD[slot] : pick(opts); return { sid, armor: lvl === 2 ? 1 : 0, stealth: 0, crew: lvl === 2 && Math.random() < 0.4 ? 1 : 0 }; });
   const mods = lvl === 0 ? [] : lvl === 1 ? [pick(['fuel', 'decoy', 'minefield', 'flak'])] : [pick(['sonar', 'reactor', 'gunnery']), pick(['flak', 'minefield', 'salvage'])];
-  return { ships, mods };
+  const air = lvl === 2 ? [{ id: pick(['dauntless', 'poseidon', 'spirit']), lvl: 2 }, { id: 'hornet', lvl: 1 }] : lvl === 1 && Math.random() < 0.5 ? [{ id: pick(['dauntless', 'hornet']), lvl: 1 }] : [];
+  return { ships, mods, air };
 }
 function botPlayer(i, name, lvl) { return { id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), kit: lvl === 0 ? ['radar'] : lvl === 1 ? ['air', 'radar', 'cluster'] : ['air', 'cluster', 'drone'], rank: 0, ...botGear(lvl) }; }
 
@@ -1416,7 +1478,7 @@ const NET = {
     const d = this.doc; if (!d || !this.isHost) return;
     if (d.status === 'lobby' && this.seatDocs) {
       const humans = this.seatDocs.slice().sort((a, b) => (a.id === d.host ? -1 : b.id === d.host ? 1 : a.at - b.at))
-        .map((s) => ({ id: s.id, name: String(s.name || 'Captain').slice(0, 14), bot: false, rank: s.rank | 0, skin: String(s.skin || 'standard'), kit: FR.cleanKit(s.kit), mk: s.mk || {}, ships: Array.isArray(s.ships) ? s.ships.slice(0, 4) : null, mods: FR.cleanMods(s.mods) }));
+        .map((s) => ({ id: s.id, name: String(s.name || 'Captain').slice(0, 14), bot: false, rank: s.rank | 0, skin: String(s.skin || 'standard'), kit: FR.cleanKit(s.kit), mk: s.mk || {}, ships: Array.isArray(s.ships) ? s.ships.slice(0, 4) : null, mods: FR.cleanMods(s.mods), air: Array.isArray(s.air) ? s.air.slice(0, 3) : [] }));
       const bots = (d.roster || []).filter((p) => p.bot); const roster = [...humans, ...bots].slice(0, 4);
       if (JSON.stringify(roster) !== JSON.stringify(d.roster)) await this.write({ roster });
     }
