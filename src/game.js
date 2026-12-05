@@ -1973,7 +1973,7 @@ const NET = {
     resetBoard(); mode = 'online'; store.set('fr-code', this.code); $('#lCode').textContent = this.code; show('lobby');
     const timer = setTimeout(() => { $('#lNote').textContent = 'Still connecting…'; }, 10000);
     this.unsub.push(this.ref(this.code).onSnapshot((s) => { clearTimeout(timer); if (!s.exists) { toast('The game was closed'); leaveGame(); return; } this.onGame(s.data()); }, (e) => { clearTimeout(timer); this.err(e); }));
-    if (this.isHost) this.unsub.push(this.seats(this.code).onSnapshot((q) => { this.seatDocs = q.docs.map((d) => ({ id: d.id, ...d.data() })); setTimeout(() => this.hostTick(), 0); }, () => {}));
+    this.unsub.push(this.seats(this.code).onSnapshot((q) => { this.seatDocs = q.docs.map((d) => ({ id: d.id, ...d.data() })); setTimeout(() => this.hostTick(), 0); }, () => {}));
     this.unsub.push(this.msgs(this.code).orderBy('at', 'desc').limit(30).onSnapshot((q) => {
       const first = !CHAT.primed; CHAT.primed = true;
       q.docs.slice().reverse().forEach((d) => CHAT.add({ id: d.id, ...d.data() }, !first)); }, () => {}));
@@ -1989,8 +1989,8 @@ const NET = {
     if (d.status === 'lobby') { this.inPlacement = false; this.drawLobby(d); return; }
     if (me < 0) { toast('The lobby was full'); leaveGame(); return; }
     if (d.status === 'placing') {
-      if (!this.inPlacement) { this.inPlacement = true; resetBoardKeepChat(); show(null); FR.setSize(d.q || 8); setBoard(d.q || 8); renderRocks(d.rocks || []); openPrep(d.n || 4, d.pu || 3, d.q || 8, () => { this.myGear = PROF.seatInfo(d.n || 4, d.pu || 3); const ros = this.roster.map((p) => ({ ...p })); ros[me] = { ...ros[me], ...this.myGear }; show(null); startPlacement(ros, (fleet) => this.ready(fleet), d.q || 8); }); }
-      if (this.isHost) setTimeout(() => this.hostTick(), 0);
+      if (!this.inPlacement) { this.inPlacement = true; this.started = false; resetBoardKeepChat(); show(null); FR.setSize(d.q || 8); setBoard(d.q || 8); renderRocks(d.rocks || []); openPrep(d.n || 4, d.pu || 3, d.q || 8, () => { this.myGear = PROF.seatInfo(d.n || 4, d.pu || 3); const ros = this.roster.map((p) => ({ ...p })); ros[me] = { ...ros[me], ...this.myGear }; show(null); startPlacement(ros, (fleet) => this.ready(fleet), d.q || 8); }); }
+      setTimeout(() => this.hostTick(), 0);
       return;
     }
     if (d.G && d.status === 'playing' && this.lastGid !== d.G.gid) { this.lastGid = d.G.gid; FRIENDS.noteRecent(d.roster.filter((p) => !p.bot && p.id !== BK.uid)); }
@@ -2011,8 +2011,8 @@ const NET = {
   write(patch) { const code = this.code;
     this.wq = (this.wq || Promise.resolve()).then(() => code && this.ref(code).update(patch)).catch((e) => { this.err(e); toast('Could not sync that move'); }); return this.wq; },
   async hostTick() {
-    const d = this.doc; if (!d || !this.isHost) return;
-    if (d.status === 'lobby' && this.seatDocs) {
+    const d = this.doc; if (!d) return;
+    if (d.status === 'lobby' && this.seatDocs && this.isHost) {
       const humans = this.seatDocs.slice().sort((a, b) => (a.id === d.host ? -1 : b.id === d.host ? 1 : a.at - b.at))
         .map((s) => ({ id: s.id, name: String(s.name || 'Captain').slice(0, 14), bot: false, rank: s.rank | 0, skin: String(s.skin || 'standard'), kit: FR.cleanKit(s.kit), mk: s.mk || {}, ships: Array.isArray(s.ships) ? s.ships.slice(0, 4) : null, mods: FR.cleanMods(s.mods), air: Array.isArray(s.air) ? s.air.slice(0, 3) : [] }));
       const bots = (d.roster || []).filter((p) => p.bot); const roster = [...humans, ...bots].slice(0, 4);
@@ -2020,10 +2020,12 @@ const NET = {
     }
     if (d.status === 'placing' && this.seatDocs) {
       const humans = d.roster.filter((p) => !p.bot); const seats = Object.fromEntries(this.seatDocs.map((s) => [s.id, s]));
-      const n = d.n || 4, pu = d.pu || 3; const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready && FR.validFleet(s.fleet, d.roster.indexOf(p), FR.lensOf(FR.cleanComp(s.ships, n))); });
-      if (allReady && !this.started) { this.started = true;
+      const n = d.n || 4, pu = d.pu || 3; const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready; });
+      if (allReady && !this.isHost && !this.startWait) { this.startWait = setTimeout(() => { this.startWait = null; this.hostTick(); }, 4000 + Math.random() * 3000); return; } // give the host a few seconds first
+      if (allReady && !this.started) { this.started = true; try { FR.setSize(d.q || 8); FR.setRocks(d.rocks || []);
         const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, doctrine: seats[p.id].doctrine || '', captain: seats[p.id].captain || '', flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu, rocks: d.rocks || [], teams: store.get('fr-teams') === 'on' && d.roster.length === 4 }); G.wx = WX.pref();
-        await this.write({ status: 'playing', G }); }
+        const ref = this.ref(this.code); const ok = await BK.db.runTransaction(async (t) => { const cur = await t.get(ref); const v = cur.data(); if (!v || v.status !== 'placing') return false; t.update(ref, NEST.enc({ status: 'playing', G })); return true; });
+        if (!ok) this.started = false; } catch (e) { this.started = false; this.err(e); toast('Could not start the battle: ' + String((e && e.message) || e).slice(0, 80)); CRASH.send('hoststart: ' + (e && e.message), e && e.stack); setTimeout(() => this.hostTick(), 3000); } }
     }
   },
   addBot() { const used = new Set(this.roster.map((p) => p.name)); const n = BOTNAMES.find((b) => !used.has(b)) || 'Bot'; if (this.roster.length < 4) this.write({ roster: [...this.roster, botPlayer(Date.now(), n, botLvl)] }); },
