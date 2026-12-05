@@ -2,6 +2,18 @@
   "appId": "com.charlesori.fleetroyale",
   "appName": "Fleet Royale",
   "webDir": "www",
-  "android": { "backgroundColor": "#081424" },
-  "server": { "androidScheme": "https" }
+  "android": {
+    "backgroundColor": "#081424"
+  },
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": [
+        "google.com"
+      ]
+    }
+  }
 }

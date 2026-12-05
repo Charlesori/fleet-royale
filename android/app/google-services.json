@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "762627867366",
+    "project_id": "fleet-royale",
+    "storage_bucket": "fleet-royale.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:762627867366:android:0b30d6f5a2a9f392d6f127",
+        "android_client_info": {
+          "package_name": "com.charlesori.fleetroyale"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "762627867366-btkocsagvgi3o2fo6olu7i97jea4vohl.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.charlesori.fleetroyale",
+            "certificate_hash": "180f7217e42e55f6646f80d3142de6254e57528e"
+          }
+        },
+        {
+          "client_id": "762627867366-er37shdkmqdgdkhse05kqti5sh9j3hf3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAB6f_E96j7VYH7OXxIJ9z6-HQqiIzz8N8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "762627867366-er37shdkmqdgdkhse05kqti5sh9j3hf3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

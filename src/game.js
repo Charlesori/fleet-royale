@@ -1701,6 +1701,32 @@ $('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS
 $('#btnInvJoin').addEventListener('click', () => { const c = FRIENDS.cur; if (!c) return; FRIENDS.dismiss(); NET.join(c.code); });
 $('#btnInvX').addEventListener('click', () => FRIENDS.dismiss());
 
+/* ======================= GOOGLE ACCOUNT BACKUP ======================= */
+const GACC = {
+  plug() { return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication; },
+  user() { return BK.kind === 'firebase' && firebase.auth().currentUser; },
+  google() { const u = this.user(); return u && u.providerData.find((p) => p.providerId === 'google.com'); },
+  render() {
+    const ok = !!(this.plug() && this.user()); $('#btnGoogle').classList.toggle('hide', !ok || !!this.google()); const g = this.google();
+    $('#gNote').classList.toggle('hide', !g); if (g) $('#gNote').textContent = 'Account backed up to ' + (g.email || 'Google') + '. Sign in with it on a new phone to keep your progress.';
+  },
+  async token() { const r = await this.plug().signInWithGoogle(); const t = r && r.credential && r.credential.idToken; if (!t) throw new Error('no token'); return firebase.auth.GoogleAuthProvider.credential(t); },
+  async link() {
+    if (!this.plug() || !this.user()) return; audioOn(); SFX.click(); let cred;
+    try { cred = await this.token(); } catch (e) { toast('Google sign-in was cancelled'); return; }
+    try { await this.user().linkWithCredential(cred); await this.user().reload(); PROF.save(); toast('Account backed up with Google', '#45e08a', 3000); this.render(); }
+    catch (e) {
+      if (e && e.code === 'auth/credential-already-in-use') {
+        const mine = PROF.p.stats && PROF.p.stats.games > 0;
+        if (mine && !confirm('This Google account already has a Fleet Royale captain. Switch to that captain? Progress on this phone that is not backed up will be replaced.')) return;
+        try { await firebase.auth().signInWithCredential(e.credential || cred); store.set('fr-profile', ''); toast('Loading your captain…', '#45e08a'); setTimeout(() => location.reload(), 900); }
+        catch (e2) { toast('Could not switch accounts. Try again.'); }
+      } else toast('Google backup failed. Check your internet and try again.');
+    }
+  },
+};
+$('#btnGoogle').addEventListener('click', () => GACC.link());
+
 /* ======================= PARENT CONTROLS ======================= */
 const PC = {
   s: Object.assign({ voice: 'on', chat: 'free', str: 'on', inv: 'all', time: 0, pin: '' }, (() => { try { return JSON.parse(store.get('fr-pc') || '{}'); } catch (e) { return {}; } })()),
@@ -1781,6 +1807,6 @@ setZones(null, [{}, {}, {}, {}]);
 Object.assign(camGoal, { r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); Object.assign(camS, camGoal);
 renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
-(async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); })();
+(async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); })();
 window.__fr = { get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT, get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
