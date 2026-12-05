@@ -232,33 +232,48 @@ function skinMat(id) {
   const mk = (em) => { const cv = document.createElement('canvas'); cv.width = cv.height = 256; META.drawSkin(cv.getContext('2d'), 256, 256, S.id, em); const t = new THREE.CanvasTexture(cv);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.55, 0.55); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; };
   const m = new THREE.MeshStandardMaterial({ map: mk(false), metalness: S.metal ? 0.95 : 0.45, roughness: S.metal ? 0.25 : 0.55 });
-  if (S.emis) { m.emissive = new THREE.Color(0xff6a1a); m.emissiveMap = mk(true); m.emissiveIntensity = 1.5; }
+  if (S.emis) { m.emissive = new THREE.Color(S.glow || 0xff6a1a); m.emissiveMap = mk(true); m.emissiveIntensity = 1.5; }
   return (skinCache[id] = m);
 }
-function buildShip(k, len, color, skin) {
-  const HM = skinMat(skin || 'standard');
-  const g = new THREE.Group(); const L = len * 0.94, W = k === 'carrier' ? 0.62 : 0.5, H = 0.22;
+function buildShip(k, len, color, skin, style) {
+  style = style || { carrier: 'carrier', battleship: 'battle', cruiser: 'cruiser', patrol: 'patrol' }[k] || 'cruiser';
+  const HM = skinMat(skin || 'standard'); const DK = skin && skin !== 'standard' ? HM : M.deck;
+  const flat = style === 'carrier' || style === 'stealth', sub = style === 'sub';
+  const g = new THREE.Group(); const L = len * 0.94, W = flat ? 0.62 : style === 'monitor' ? 0.6 : style === 'hydro' ? 0.4 : 0.5, H = sub ? 0.16 : 0.22;
   const stripe = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.5 });
-  const hull = new THREE.Mesh(hullGeo(L, W, H), HM); hull.position.y = -0.1; g.add(hull);
-  const band = new THREE.Mesh(hullGeo(L * 1.005, W * 1.01, 0.04), stripe); band.position.y = 0.03; g.add(band);
-  if (k === 'carrier') {
-    const d = box(L * 0.98, 0.05, W * 1.15, skin && skin !== 'standard' ? HM : M.deck); d.position.set(-0.03, 0.15, 0); g.add(d);
-    const isl = box(0.5, 0.32, 0.16, HM); isl.position.set(0.2, 0.33, W * 0.42); g.add(isl);
-    const br = box(0.3, 0.1, 0.17, M.glass); br.position.set(0.2, 0.47, W * 0.42); g.add(br);
-    const mast = cyl(0.02, 0.02, 0.4, M.dark); mast.position.set(0.25, 0.7, W * 0.42); g.add(mast);
-    for (let i = 0; i < 3; i++) { const p = box(0.24, 0.05, 0.2, M.dark); p.position.set(-L * 0.35 + i * 0.4, 0.2, -0.1); g.add(p); const w = box(0.06, 0.02, 0.32, M.dark); w.position.copy(p.position); w.position.y += 0.03; g.add(w); }
-    const line = box(L * 0.85, 0.005, 0.02, M.white); line.position.set(0, 0.178, -0.05); g.add(line);
+  const hull = new THREE.Mesh(hullGeo(L, W, H), HM); hull.position.y = sub ? -0.17 : -0.1; g.add(hull);
+  const band = new THREE.Mesh(hullGeo(L * 1.005, W * 1.01, 0.04), stripe); band.position.y = sub ? -0.04 : 0.03; g.add(band);
+  const add = (m, x, y, z) => { m.position.set(x, y, z); g.add(m); return m; };
+  const dome = (x, y, r) => add(new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), M.white), x, y, 0);
+  if (flat) {
+    add(box(L * 0.98, 0.05, W * 1.15, style === 'stealth' ? M.dark : DK), -0.03, 0.15, 0);
+    if (style === 'stealth') { const t = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 4), M.dark); t.rotation.y = Math.PI / 4; add(t, 0.2, 0.38, W * 0.38); }
+    else { add(box(0.5, 0.32, 0.16, HM), 0.2, 0.33, W * 0.42); add(box(0.3, 0.1, 0.17, M.glass), 0.2, 0.47, W * 0.42); add(cyl(0.02, 0.02, 0.4, M.dark), 0.25, 0.7, W * 0.42); }
+    for (let i = 0; i < 3; i++) { const p = add(box(0.24, 0.05, 0.2, M.dark), -L * 0.35 + i * 0.4, 0.2, -0.1); const w = box(0.06, 0.02, 0.32, M.dark); w.position.copy(p.position); w.position.y += 0.03; g.add(w); }
+    add(box(L * 0.85, 0.005, 0.02, M.white), 0, 0.178, -0.05);
+  } else if (sub) {
+    add(box(0.42, 0.26, 0.16, HM), -0.05, 0.12, 0); add(cyl(0.015, 0.015, 0.3, M.dark), -0.05, 0.38, 0); add(box(0.12, 0.02, 0.36, HM), -0.05, 0.2, 0);
   } else {
-    const d = new THREE.Mesh(hullGeo(L * 0.97, W * 0.92, 0.02), skin && skin !== 'standard' ? HM : M.deck); d.position.y = 0.13; g.add(d);
-    const sup = box(L * 0.28, 0.22, W * 0.6, HM); sup.position.set(-L * 0.08, 0.26, 0); g.add(sup);
-    const br = box(L * 0.16, 0.13, W * 0.55, HM); br.position.set(-L * 0.03, 0.43, 0); g.add(br);
-    const gl = box(L * 0.162, 0.04, W * 0.56, M.glass); gl.position.set(-L * 0.03, 0.46, 0); g.add(gl);
-    const mast = cyl(0.025, 0.03, 0.45, M.dark); mast.position.set(-L * 0.1, 0.7, 0); g.add(mast);
-    const yard = box(0.03, 0.03, 0.3, M.dark); yard.position.set(-L * 0.1, 0.8, 0); g.add(yard);
-    const fun = cyl(0.08, 0.1, 0.22, M.dark); fun.position.set(-L * 0.24, 0.4, 0); g.add(fun);
-    const t1 = turret(); t1.position.set(L * 0.3, 0.2, 0); g.add(t1);
-    if (len >= 3) { const t2 = turret(); t2.position.set(-L * 0.38, 0.2, 0); t2.rotation.y = Math.PI; g.add(t2); }
-    if (len >= 4 || k === 'battleship') { const t3 = turret(); t3.position.set(L * 0.14, 0.26, 0); t3.scale.setScalar(0.8); g.add(t3); }
+    add(new THREE.Mesh(hullGeo(L * 0.97, W * 0.92, 0.02), DK), 0, 0.13, 0);
+    if (style !== 'monitor') {
+      add(box(L * 0.28, 0.22, W * 0.6, HM), -L * 0.08, 0.26, 0); add(box(L * 0.16, 0.13, W * 0.55, HM), -L * 0.03, 0.43, 0);
+      add(box(L * 0.162, 0.04, W * 0.56, M.glass), -L * 0.03, 0.46, 0); add(cyl(0.025, 0.03, 0.45, M.dark), -L * 0.1, 0.7, 0);
+      add(box(0.03, 0.03, 0.3, M.dark), -L * 0.1, 0.8, 0); add(cyl(0.08, 0.1, 0.22, M.dark), -L * 0.24, 0.4, 0);
+    }
+    const tur = (x, y, s2, rot) => { const t = turret(); t.position.set(x, y, 0); t.scale.setScalar(s2 || 1); if (rot) t.rotation.y = Math.PI; g.add(t); return t; };
+    if (style === 'monitor') { tur(L * 0.12, 0.22, 1.8); add(box(L * 0.2, 0.18, W * 0.5, HM), -L * 0.25, 0.24, 0); add(cyl(0.025, 0.03, 0.4, M.dark), -L * 0.25, 0.5, 0); }
+    else if (style === 'aa') { for (let i = 0; i < 4; i++) tur(L * (0.38 - i * 0.12) * (i % 2 ? -1 : 1), 0.2, 0.55, i % 2); }
+    else if (style === 'missile' || style === 'arsenal') { for (let i = 0; i < (style === 'arsenal' ? 8 : 4); i++) add(box(0.12, 0.06, 0.12, M.dark), L * 0.36 - (i % 4) * 0.16, 0.18, i < 4 ? -0.08 : 0.08); if (style === 'arsenal') tur(-L * 0.38, 0.2, 1, true); }
+    else if (style === 'minelayer') { add(box(L * 0.3, 0.02, 0.04, M.dark), -L * 0.32, 0.17, 0.12); add(box(L * 0.3, 0.02, 0.04, M.dark), -L * 0.32, 0.17, -0.12); tur(L * 0.3, 0.2); }
+    else if (style === 'tender') { add(cyl(0.02, 0.02, 0.5, M.dark), L * 0.2, 0.4, 0).rotation.z = -0.6; add(box(0.2, 0.12, 0.2, M.white), L * 0.32, 0.2, 0); }
+    else if (style === 'hydro') { add(box(0.08, 0.02, W * 1.8, M.dark), L * 0.25, -0.12, 0); add(box(0.08, 0.02, W * 1.8, M.dark), -L * 0.25, -0.12, 0); tur(L * 0.3, 0.2, 0.7); }
+    else {
+      tur(L * 0.3, 0.2);
+      if (len >= 3) tur(-L * 0.38, 0.2, 1, true);
+      if (len >= 4 || style === 'battle') tur(L * 0.14, 0.26, 0.8);
+    }
+    if (style === 'command' || style === 'picket' || style === 'ew') dome(-L * 0.03, 0.62, style === 'picket' ? 0.14 : 0.1);
+    if (style === 'ew' || style === 'command') { add(cyl(0.01, 0.01, 0.4, M.dark), L * 0.05, 0.7, 0.08); add(cyl(0.01, 0.01, 0.35, M.dark), L * 0.05, 0.68, -0.08); }
   }
   g.traverse((o) => { if (o.isMesh) o.userData.baseMat = o.material; });
   return g;
@@ -506,8 +521,8 @@ function shipVisible(G, p, i) { return p === me || G.status === 'over' || G.sunk
 function syncShips(G) {
   const want = new Set();
   G.players.forEach((P, p) => P.fleet.forEach((s, i) => { if (!shipVisible(G, p, i)) return; const k = p + '-' + i; want.add(k);
-    let g = shipMeshes.get(k); const sig = JSON.stringify(s.cells) + (P.skin || '');
-    if (!g || g.userData.sig !== sig) { if (g) shipGroup.remove(g); g = buildShip(s.k, s.cells.length, FR.COLORS[p], P.skin); g.userData.sig = sig; placeShip(g, s); shipGroup.add(g); shipMeshes.set(k, g); }
+    let g = shipMeshes.get(k); const sig = JSON.stringify(s.cells) + (P.skin || '') + (s.style || '');
+    if (!g || g.userData.sig !== sig) { if (g) shipGroup.remove(g); g = buildShip(s.k, s.cells.length, FR.COLORS[p], P.skin, s.style); g.userData.sig = sig; placeShip(g, s); shipGroup.add(g); shipMeshes.set(k, g); }
     const sunk = G.sunk.some((q) => q.p === p && q.i === i);
     if (sunk && !g.userData.sunk) { g.userData.sunk = true; g.traverse((o) => { if (o.isMesh) o.material = M.wreck; }); } }));
   for (const [k, g] of shipMeshes) if (!want.has(k)) { shipGroup.remove(g); shipMeshes.delete(k); }
@@ -570,7 +585,7 @@ async function playEvents(evs, G, prev) {
   const nm = (p) => G.players[p].name;
   for (let ei = 0; ei < evs.length; ei++) {
     const ev = evs[ei];
-    if (ev.t === 'shell') { const from = launchPoint(prev, ev.by), to = cell(ev.x, ev.y); to.y = 0.15; const d = from.distanceTo(to);
+    if (ev.t === 'shell') { if (ev.retal) toast(nm(ev.by) + "'s destroyer fires back", FR.COLORS[ev.by], 1500); const from = launchPoint(prev, ev.by), to = cell(ev.x, ev.y); to.y = 0.15; const d = from.distanceTo(to);
       flash(from, 3); explodeMuzzle(from); SFX.cannon(); const dur = 0.75 + d * 0.045; SFX.whistle(dur); await fly(from, to, dur, 2 + d * 0.35); }
     else if (ev.t === 'air') { toast(nm(ev.by) + ' calls an airstrike'); await airFly(ev); }
     else if (ev.t === 'cluster') { toast(nm(ev.by) + ' drops a cluster bomb'); const from = launchPoint(prev, ev.by), c = cell(ev.x + 0.5, ev.y + 0.5); c.y = 1.2; SFX.cannon(); SFX.whistle(1.1); await fly(from, c, 1.1, 3);
@@ -596,13 +611,21 @@ async function playEvents(evs, G, prev) {
     else if (ev.t === 'drone') { const from = launchPoint(prev, ev.by).setY(2.5), z = zoneCenter(ev.p).setY(2.5); const d = droneMesh(); scene.add(d); SFX.jet(1.4);
       await new Promise((r) => tween(1.2, (k) => { d.position.lerpVectors(from, z, k); d.rotation.y = k * 8; }, r));
       ring(z.clone().setY(0), 0xffd23f, 4, 1, 0.6); SFX.ping();
-      toast(ev.by === me ? 'Drone marked a hidden ship square' : nm(ev.by) + ' sent a recon drone over ' + nm(ev.p) + "'s fleet", ev.by === me ? '#ffd23f' : false);
+      toast(ev.x < 0 ? (ev.by === me ? 'Drone found nothing. Their ships are stealthy' : nm(ev.by) + "'s drone found nothing") : ev.by === me ? 'Drone marked a hidden ship square' : nm(ev.by) + ' sent a recon drone over ' + nm(ev.p) + "'s fleet", ev.by === me ? '#ffd23f' : false);
       tween(1.2, (k) => { d.position.lerpVectors(z, from, k); }, () => scene.remove(d)); await wait(500); }
     else if (ev.t === 'jam') { const z = zoneCenter(ev.p); SFX.zap(); ring(z, 0x5ab8ff, 5.5, 1.1, 0.9, 0.2); ring(z, 0x5ab8ff, 4, 0.8, 0.7, 0.4);
       for (let i = 0; i < 50; i++) FX.spawn(5, V(z.x + rand(-4, 4), rand(0.2, 1.5), z.z + rand(-4, 4)), V(0, rand(0.5, 2), 0), 0.6, 0.1);
       toast(ev.p === me ? nm(ev.by) + ' jammed you. Energy drained' : nm(ev.by) + ' jammed ' + nm(ev.p), FR.COLORS[ev.by]); await wait(900); }
     else if (ev.t === 'repair') { const c = cell(ev.x, ev.y); SFX.notes([523, 659, 784], 'sine', 0.08, 0.12); for (let i = 0; i < 30; i++) FX.spawn(5, V(c.x, 0.3, c.z), V(rand(-1, 1), rand(1, 2.5), rand(-1, 1)), 0.9, 0.12);
       toast(ev.by === me ? 'Damage control patched your hull' : nm(ev.by) + ' repaired a damaged ship'); await wait(600); }
+    else if (ev.t === 'deflect') { const c = cell(ev.x, ev.y); for (let i = 0; i < 40; i++) FX.spawn(1, V(c.x, 0.35, c.z), V(rand(-3, 3), rand(2, 5), rand(-3, 3)), 0.5, 0.08);
+      flash(c, 3); SFX.cannon(); SFX.notes([1800, 1200], 'square', 0.04, 0.05); toast(ev.p === me ? 'Your armour absorbed a hit' + (ev.left ? ' (' + ev.left + ' left)' : '') : 'Armour plating! The hit glanced off', '#9fb3c8', 1600); await wait(420); }
+    else if (ev.t === 'mine') { const c = cell(ev.x, ev.y); explode(c, 0.9); splashFx(c); SFX.boom(0.9); toast(ev.by === me ? 'You hit a mine! Lost ' + ev.lost + ' energy' : nm(ev.by) + ' hit ' + nm(ev.p) + "'s mine", '#ff7a2f', 1800); await wait(500); }
+    else if (ev.t === 'decoy') { toast(ev.by === me ? 'That was a decoy' : nm(ev.p) + "'s decoy was destroyed", false, 1400); }
+    else if (ev.t === 'flak') { const c = cell(ev.x, ev.y); for (let i = 0; i < 25; i++) FX.spawn(1, V(c.x + rand(-1, 1), rand(2, 4), c.z + rand(-1, 1)), V(rand(-2, 2), rand(-1, 2), rand(-2, 2)), 0.4, 0.1);
+      SFX.cannon(); toast(nm(ev.p) + "'s flak shot down a bomb", FR.COLORS[ev.p], 1500); }
+    else if (ev.t === 'autorepair') { const c = cell(ev.x, ev.y); SFX.notes([523, 659, 784], 'sine', 0.08, 0.1); for (let i = 0; i < 30; i++) FX.spawn(5, V(c.x, 0.3, c.z), V(rand(-1, 1), rand(1, 2.5), rand(-1, 1)), 0.9, 0.12);
+      toast(ev.p === me ? 'Your damage crew patched the hull' : nm(ev.p) + "'s crew repaired a ship", false, 1500); await wait(400); }
     else if (ev.t === 'skip') { toast(nm(ev.p) + "'s turn was skipped"); }
     else if (ev.t === 'win') { const w = ev.p === me; toast(w ? 'Victory' : nm(ev.p) + ' wins', w ? '#ffc53d' : FR.COLORS[ev.p], 3000); w ? SFX.win() : SFX.lose(); }
   }
@@ -717,7 +740,7 @@ function afterPump() {
 /* ======================= PLACEMENT ======================= */
 let placing = null;
 function startPlacement(players, onReady) {
-  placing = { fleet: FR.randomFleet(me), sel: -1, onReady };
+  placing = { fleet: FR.randomFleet(me), sel: -1, onReady, gear: (players[me] && players[me].ships) || [] };
   const fake = { status: 'playing', players: players.map((p, i) => ({ ...p, fleet: i === me ? placing.fleet : [], alive: true, energy: 0 })), sunk: [], shots: {}, radar: [], intel: [], round: 1, out: [] };
   shown = null; latest = null; clearMarkers(); radarMarks.clear(); intelGroup.clear(); setZones(null, players); placing.fake = fake; drawPlacement();
   $('#weapons').classList.add('hide'); $('#placebar').classList.remove('hide'); $('#pReady').disabled = false; $('#pReady').textContent = 'READY';
@@ -725,14 +748,14 @@ function startPlacement(players, onReady) {
   $('#chips').textContent = ''; UI.view = 'mine'; viewZone(me); camGoal.phi = 0.8; MUSIC.setLevel(0);
 }
 function drawPlacement() {
-  placing.fake.players[me].fleet = placing.fleet; syncShips(placing.fake);
+  placing.fake.players[me].fleet = placing.fleet.map((s, j) => ({ ...s, ...FR.shipStats(j, placing.gear[j]) })); syncShips(placing.fake);
   placing.fleet.forEach((s, i) => { const g = shipMeshes.get(me + '-' + i); if (!g) return; g.traverse((o) => { if (o.isMesh && o.userData.baseMat) {
     o.material = i === placing.sel ? (o.userData.selMat || (o.userData.selMat = (() => { const m = o.userData.baseMat.clone(); m.emissive = new THREE.Color(0xff7a2f); m.emissiveIntensity = 0.55; return m; })())) : o.userData.baseMat; } }); });
 }
 function placeTap([x, y]) {
   if (placing.locked) return;
   const idx = placing.fleet.findIndex((s) => s.cells.some(([a, b]) => a === x && b === y));
-  if (idx >= 0) { placing.sel = idx === placing.sel ? -1 : idx; SFX.click(); drawPlacement(); return; }
+  if (idx >= 0) { placing.sel = idx === placing.sel ? -1 : idx; SFX.click(); drawPlacement(); const sp = placing.fake.players[me].fleet[idx]; $('#bSub').textContent = placing.sel >= 0 ? 'Selected: ' + (sp.n || FR.SHIPS[idx].n) + '. Tap a square to move it' : 'Tap a ship, then tap a square to move it'; return; }
   if (placing.sel < 0) { toast('Tap one of your ships first'); return; }
   const s = placing.fleet[placing.sel]; const cells = FR.shipCells(x, y, s.cells.length, s.dir);
   if (!FR.canPlace(placing.fleet, me, cells, placing.sel)) { toast('It does not fit there. Ships need a gap and must stay in your zone'); return; }
@@ -781,11 +804,11 @@ const PROF = {
   },
   save() { const p = this.p; p.rank = META.rankOf(p.xp); store.set('fr-profile', JSON.stringify(p));
     if (BK.db && BK.uid) BK.db.doc('profiles/' + BK.uid).set(JSON.parse(JSON.stringify(p))).catch(() => {}); renderMe(); },
-  seatInfo() { const p = this.p; return { name: p.name, rank: META.rankOf(p.xp), skin: p.skin, kit: p.kit.slice(), mk: META.mkOf(p) }; },
+  seatInfo() { const p = this.p; return { name: p.name, rank: META.rankOf(p.xp), skin: p.skin, kit: p.kit.slice(), mk: META.mkOf(p), ...META.seatGear(p) }; },
 };
 function renderMe() {
   const p = PROF.p, r = META.rankOf(p.xp), R = META.RANKS, nx = R[r + 1];
-  $('#meIns').innerHTML = META.insignia(r, 44); $('#meRank').textContent = R[r].n;
+  $('#meIns').innerHTML = META.insignia(r, 44); $('#meRank').textContent = R[r].n; $('#meGold').textContent = (p.gold || 0).toLocaleString();
   $('#meXp').style.width = (nx ? ((p.xp - R[r].xp) / (nx.xp - R[r].xp)) * 100 : 100) + '%';
   $('#meNext').textContent = nx ? p.xp + ' merit · ' + (nx.xp - p.xp) + ' to ' + nx.n : p.xp + ' merit · highest rank';
   const d = META.dailyState(p); const left = d.filter((m) => !m.done).length;
@@ -803,8 +826,19 @@ function item({ title, sub, tag, ok, on, lock, left, prog, onClick }) {
   b.appendChild(tx); if (tag) b.appendChild(el('span', 'tagk' + (ok ? ' ok' : ''), tag)); if (onClick) b.onclick = onClick; return b;
 }
 function chFor(reward) { return META.CH.find((c) => (reward.skin && c.reward.skin === reward.skin) || (reward.weapon && c.reward.weapon === reward.weapon)); }
+function shopBuy(kind, id, track) {
+  const err = META.buy(PROF.p, kind, id, track); if (err) { toast(err); return; }
+  SFX.notes([988, 1319], 'triangle', 0.07, 0.15); buzz(30);
+  if (kind === 'ship') { const sl = FR.HULLS[id].slot; PROF.p.fleet[sl] = id; toast(FR.HULLS[id].n + ' joins your fleet', '#ffd23f'); }
+  else if (kind === 'skin') { PROF.p.skin = id; showDemo(); toast('New paint applied', '#ffd23f'); }
+  else if (kind === 'module') { if (PROF.p.modsEq.length < META.modSlots(PROF.p)) PROF.p.modsEq.push(id); toast('Module installed', '#ffd23f'); }
+  else if (kind === 'weapon') { if (PROF.p.kit.length < 3) PROF.p.kit.push(id); toast(FR.WEAPONS[id].n + ' added to your armory', '#ffd23f'); }
+  else toast('Upgrade fitted', '#ffd23f');
+  PROF.save(); renderHangar();
+}
 function openHangar(t) { htab = t || htab; $('#hangar').classList.remove('hide'); renderHangar(); }
 async function renderHangar() {
+  $('#hGold').textContent = PROF.p.gold.toLocaleString() + ' gold';
   $$('#htabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === htab));
   const body = $('#hbody'); body.textContent = ''; const p = PROF.p, s = p.stats, R = META.RANKS, r = META.rankOf(p.xp);
   if (htab === 'record') {
@@ -816,17 +850,50 @@ async function renderHangar() {
     body.appendChild(st); body.appendChild(el('b', null, 'Rank ladder'));
     const lad = el('div', 'ilist ladder'); R.forEach((k, i) => { const x = el('span'); x.innerHTML = META.insignia(i, 34); const it = item({ title: k.n, sub: k.xp + ' merit', left: x, tag: i < r ? 'earned' : i === r ? 'current' : '', ok: i <= r, lock: i > r }); if (i === r) it.classList.add('cur'); lad.appendChild(it); });
     body.appendChild(lad);
+  } else if (htab === 'shipyard') {
+    body.appendChild(el('p', 'note', 'Buy ships with gold and swap them into your fleet. Each slot has a fixed size, so any ship fits its slot. Upgrades stay with the ship.'));
+    FR.SHIPS.forEach((slot, si) => {
+      body.appendChild(el('h3', 'slothead', slot.n + ' slot · ' + slot.len + ' squares'));
+      Object.entries(FR.HULLS).filter(([, h]) => h.slot === si).sort((a, b) => a[1].price - b[1].price).forEach(([sid, h]) => {
+        const own = p.ships[sid], inF = p.fleet[si] === sid, st = FR.shipStats(si, own ? { sid, ...own } : { sid });
+        const card = el('div', 'it' + (inF ? ' on' : '') + (own ? '' : ' lock')); card.style.opacity = 1;
+        const tx = el('span', 'tx'); tx.appendChild(el('b', null, h.n));
+        tx.appendChild(el('small', null, h.d + ' Armour ' + st.def + ', stealth ' + st.stealth + (st.crew ? ', damage crew' : '') + '.'));
+        const acts = el('div', 'acts');
+        if (!own) { const b = el('button', 'buy', h.price + ' gold'); b.disabled = p.gold < h.price; b.onclick = () => shopBuy('ship', sid); acts.appendChild(b); }
+        else {
+          if (!inF) { const b = el('button', null, 'Put in fleet'); b.onclick = () => { p.fleet[si] = sid; SFX.click(); PROF.save(); renderHangar(); }; acts.appendChild(b); }
+          [['armor', 'Armour'], ['stealth', 'Stealth'], ['crew', 'Damage crew']].forEach(([tr, label]) => {
+            const cap = META.upCap(sid, tr), lv = own[tr] | 0; if (cap <= 0) return;
+            if (lv >= cap) { acts.appendChild(el('span', 'tagk ok', label + ' max')); return; }
+            const pr = META.upPrice(sid, tr, lv + 1); const b = el('button', 'buy', label + ' ' + (lv + 1) + '/' + cap + ' · ' + pr); b.disabled = p.gold < pr; b.onclick = () => shopBuy('upgrade', sid, tr); acts.appendChild(b); });
+        }
+        tx.appendChild(acts); card.appendChild(tx); card.appendChild(el('span', 'tagk' + (inF ? ' ok' : ''), inF ? 'in fleet' : own ? 'owned' : 'for sale')); body.appendChild(card);
+      });
+    });
   } else if (htab === 'arsenal') {
-    body.appendChild(el('p', 'note', 'Pick up to 3 special weapons to take into battle. Shells are always loaded. Loadout: ' + p.kit.map((w) => FR.WEAPONS[w].n).join(', ')));
+    body.appendChild(el('p', 'note', 'Pick up to 3 special weapons to take into battle. Shells are always loaded. Buy weapons with gold, or win them through challenges. Loadout: ' + p.kit.map((w) => FR.WEAPONS[w].n).join(', ')));
     const mk = META.mkOf(p);
     FR.SPECIALS.forEach((w) => { const W = FR.WEAPONS[w], un = p.unlocked.weapons.includes(w), inKit = p.kit.includes(w), ch = chFor({ weapon: w });
       const cost = Math.max(1, W.cost - (mk[w] ? 1 : 0));
-      body.appendChild(item({ title: W.n + (mk[w] ? ' Mk II' : ''), sub: un ? W.d + ' Costs ' + cost + ' energy.' : 'Locked: ' + (ch ? ch.d : 'starter'), tag: !un ? 'locked' : inKit ? 'equipped' : 'tap to equip', ok: inKit, on: inKit, lock: !un,
-        onClick: () => { if (!un) { toast('Unlock it: ' + (ch ? ch.d : '')); return; } if (inKit) { if (p.kit.length <= 1) return; p.kit = p.kit.filter((k) => k !== w); } else { if (p.kit.length >= 3) p.kit.shift(); p.kit.push(w); } SFX.click(); PROF.save(); renderHangar(); } })); });
+      const it = item({ title: W.n + (mk[w] ? ' Mk II' : ''), sub: W.d + ' Costs ' + cost + ' energy.' + (!un && ch ? ' Free prize: ' + ch.d + '.' : ''), tag: !un ? 'locked' : inKit ? 'equipped' : 'tap to equip', ok: inKit, on: inKit,
+        onClick: un ? () => { if (inKit) { if (p.kit.length <= 1) return; p.kit = p.kit.filter((k) => k !== w); } else { if (p.kit.length >= 3) p.kit.shift(); p.kit.push(w); } SFX.click(); PROF.save(); renderHangar(); } : null });
+      if (!un) { const b = el('button', 'buy', W.price + ' gold'); b.disabled = p.gold < W.price; b.onclick = (e) => { e.stopPropagation(); shopBuy('weapon', w); }; it.querySelector('.tx').appendChild(b); b.style.justifySelf = 'start'; b.style.marginTop = '6px'; }
+      body.appendChild(it); });
+  } else if (htab === 'modules') {
+    const slots = META.modSlots(p);
+    body.appendChild(el('p', 'note', 'Modules are fleet-wide gadgets. Equip ' + slots + (slots < 3 ? ' (a third slot opens at Ensign)' : '') + '. Equipped: ' + (p.modsEq.map((m) => FR.MODULES[m].n).join(', ') || 'none')));
+    Object.entries(FR.MODULES).sort((a, b) => a[1].price - b[1].price).forEach(([id, m]) => { const own = p.mods.includes(id), eq = p.modsEq.includes(id);
+      const it = item({ title: m.n, sub: m.d, tag: !own ? 'for sale' : eq ? 'equipped' : 'tap to equip', ok: eq, on: eq,
+        onClick: own ? () => { if (eq) p.modsEq = p.modsEq.filter((x) => x !== id); else { if (p.modsEq.length >= slots) p.modsEq.shift(); p.modsEq.push(id); } SFX.click(); PROF.save(); renderHangar(); } : null });
+      if (!own) { const b = el('button', 'buy', m.price + ' gold'); b.disabled = p.gold < m.price; b.style.justifySelf = 'start'; b.style.marginTop = '6px'; b.onclick = () => shopBuy('module', id); it.querySelector('.tx').appendChild(b); }
+      body.appendChild(it); });
   } else if (htab === 'camo') {
     META.SKINS.forEach((k) => { const un = p.unlocked.skins.includes(k.id), ch = chFor({ skin: k.id });
-      body.appendChild(item({ title: k.n, sub: un ? (p.skin === k.id ? 'Painted on your fleet' : 'Tap to paint your fleet') : 'Prize for: ' + (ch ? ch.d : ''), left: swatch(k.id), tag: un ? (p.skin === k.id ? 'equipped' : 'owned') : 'locked', ok: un, on: p.skin === k.id, lock: !un,
-        onClick: () => { if (!un) { toast('Win it: ' + (ch ? ch.d : '')); return; } p.skin = k.id; SFX.click(); PROF.save(); showDemo(); renderHangar(); } })); });
+      const it = item({ title: k.n, sub: un ? (p.skin === k.id ? 'Painted on your fleet' : 'Tap to paint your fleet') : k.price ? 'Paint shop special' : 'Prize for: ' + (ch ? ch.d : ''), left: swatch(k.id), tag: un ? (p.skin === k.id ? 'equipped' : 'owned') : k.price ? 'for sale' : 'locked', ok: un, on: p.skin === k.id, lock: !un && !k.price,
+        onClick: un ? () => { p.skin = k.id; SFX.click(); PROF.save(); showDemo(); renderHangar(); } : null });
+      if (!un && k.price) { const b = el('button', 'buy', k.price + ' gold'); b.disabled = p.gold < k.price; b.style.justifySelf = 'start'; b.style.marginTop = '6px'; b.onclick = () => shopBuy('skin', k.id); it.querySelector('.tx').appendChild(b); }
+      body.appendChild(it); });
   } else if (htab === 'daily') {
     const L = p.login || { streak: 0 }; body.appendChild(el('p', 'note', 'Login streak: day ' + L.streak + '. Come back daily for up to +140 merit. Missions reset at midnight.'));
     META.dailyState(p).forEach((m) => body.appendChild(item({ title: m.n, sub: m.cur + ' / ' + m.goal + ' · +' + META.DAILY_XP + ' merit', prog: m.cur / m.goal, tag: m.done ? 'done' : 'active', ok: m.done })));
@@ -901,7 +968,14 @@ const BOTNAMES = BOTS.map((b) => b.n);
 function resetBoard() { if (botTimer) { clearTimeout(botTimer); botTimer = null; } queue.length = 0; shown = null; latest = null; clearMarkers(); radarMarks.clear(); intelGroup.clear();
   shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); hideAim(); UI.weapon = 'fire'; placing = null; $('#toast').textContent = ''; CHAT.reset(); }
 const randSkin = () => META.SKINS[Math.floor(Math.random() * META.SKINS.length)].id;
-function botPlayer(i, name, lvl) { return { id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), kit: lvl === 0 ? ['radar'] : lvl === 1 ? ['air', 'radar', 'cluster'] : ['air', 'cluster', 'drone'], rank: 0 }; }
+function botGear(lvl) {
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const ships = [0, 1, 2, 3].map((slot) => { const opts = Object.keys(FR.HULLS).filter((h) => FR.HULLS[h].slot === slot);
+    const sid = lvl === 0 || Math.random() < (lvl === 1 ? 0.6 : 0.2) ? FR.STD[slot] : pick(opts); return { sid, armor: lvl === 2 ? 1 : 0, stealth: 0, crew: lvl === 2 && Math.random() < 0.4 ? 1 : 0 }; });
+  const mods = lvl === 0 ? [] : lvl === 1 ? [pick(['fuel', 'decoy', 'minefield', 'flak'])] : [pick(['sonar', 'reactor', 'gunnery']), pick(['flak', 'minefield', 'salvage'])];
+  return { ships, mods };
+}
+function botPlayer(i, name, lvl) { return { id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), kit: lvl === 0 ? ['radar'] : lvl === 1 ? ['air', 'radar', 'cluster'] : ['air', 'cluster', 'drone'], rank: 0, ...botGear(lvl) }; }
 
 function startLocal() {
   audioOn(); resetBoard(); mode = 'local'; me = 0;
@@ -942,6 +1016,8 @@ function showOver(G, rep) {
     rep.unlocks.forEach((c) => { const u = el('div', 'unl'); if (c.reward.skin) u.appendChild(swatch(c.reward.skin, 108, 60));
       const t = c.reward.skin ? 'New camo: ' + META.skinById(c.reward.skin).n : c.reward.weapon ? 'New weapon: ' + FR.WEAPONS[c.reward.weapon].n : 'Upgrade: ' + FR.WEAPONS[c.reward.mk].n + ' Mk II';
       const tx = el('span'); tx.appendChild(el('b', null, t)); tx.appendChild(el('small', 'note', ' · ' + c.n)); u.appendChild(tx); mr.appendChild(u); });
+    if (rep.goldLines) { mr.appendChild(el('h3', null, 'Pay  +' + rep.gold + ' gold'));
+      rep.goldLines.forEach(([n, v]) => { const d = el('div', 'ln'); d.append(el('span', null, n), el('b', 'gold', String(v))); mr.appendChild(d); }); }
     if (rep.after > rep.before) { setTimeout(() => { toast('Promoted to ' + R[rep.after].n, '#ffc53d', 4000); SFX.win(); SFX.speak('Congratulations. You have been promoted to ' + R[rep.after].n); }, 600); }
     else if (rep.unlocks.length) setTimeout(() => SFX.notes([784, 988, 1175], 'triangle', 0.1, 0.18), 600);
   }
@@ -1034,8 +1110,9 @@ const NET = {
       const n = el('span', null, p.name + (p.id === BK.uid ? ' (you)' : '')); li.appendChild(n);
       li.appendChild(el('small', null, p.bot ? 'bot' : p.id === d.host ? 'host · ' + META.RANKS[p.rank | 0].n : META.RANKS[p.rank | 0].n));
       if (this.isHost && p.bot) { const b = el('button', null, 'Remove'); b.onclick = () => this.write({ roster: this.roster.filter((q) => q !== p) }); li.appendChild(b); } ul.appendChild(li); });
-    $('#hostCtl').classList.toggle('hide', !this.isHost); $('#btnAddBot').disabled = this.roster.length >= 4; $('#btnStart').disabled = this.roster.length < 2;
-    if (!d.qm) $('#lNote').textContent = this.isHost ? (this.roster.length < 2 ? 'Waiting for at least one more captain, or add a bot.' : 'Up to 4 fleets. Start when your crew is in.') : 'Waiting for the host to start…';
+    $('#hostCtl').classList.toggle('hide', !this.isHost); $('#btnStart').classList.toggle('hide', !this.isHost); $('#btnAddBot').disabled = this.roster.length >= 4; $('#btnStart').disabled = this.roster.length < 2;
+    $('#btnFair').textContent = 'Fair fight: ' + (d.stock ? 'on' : 'off');
+    if (!d.qm) $('#lNote').textContent = (d.stock ? 'Fair fight is on: everyone sails stock ships with no modules. ' : '') + (this.isHost ? (this.roster.length < 2 ? 'Waiting for at least one more captain, or add a bot.' : 'Up to 4 fleets. Start when your crew is in.') : 'Waiting for the host to start…');
     CHAT.targets();
   },
   write(patch) { const code = this.code;
@@ -1044,7 +1121,7 @@ const NET = {
     const d = this.doc; if (!d || !this.isHost) return;
     if (d.status === 'lobby' && this.seatDocs) {
       const humans = this.seatDocs.slice().sort((a, b) => (a.id === d.host ? -1 : b.id === d.host ? 1 : a.at - b.at))
-        .map((s) => ({ id: s.id, name: String(s.name || 'Captain').slice(0, 14), bot: false, rank: s.rank | 0, skin: String(s.skin || 'standard'), kit: FR.cleanKit(s.kit), mk: s.mk || {} }));
+        .map((s) => ({ id: s.id, name: String(s.name || 'Captain').slice(0, 14), bot: false, rank: s.rank | 0, skin: String(s.skin || 'standard'), kit: FR.cleanKit(s.kit), mk: s.mk || {}, ships: Array.isArray(s.ships) ? s.ships.slice(0, 4) : null, mods: FR.cleanMods(s.mods) }));
       const bots = (d.roster || []).filter((p) => p.bot); const roster = [...humans, ...bots].slice(0, 4);
       if (JSON.stringify(roster) !== JSON.stringify(d.roster)) await this.write({ roster });
     }
@@ -1052,7 +1129,7 @@ const NET = {
       const humans = d.roster.filter((p) => !p.bot); const seats = Object.fromEntries(this.seatDocs.map((s) => [s.id, s]));
       const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready && FR.validFleet(s.fleet, d.roster.indexOf(p)); });
       if (allReady && !this.started) { this.started = true;
-        const G = FR.newGame(d.roster.map((p) => ({ ...p, fleet: p.bot ? null : seats[p.id].fleet })));
+        const G = FR.newGame(d.roster.map((p) => ({ ...p, fleet: p.bot ? null : seats[p.id].fleet })), Math.random, { stock: !!d.stock });
         await this.write({ status: 'playing', G }); }
     }
   },
@@ -1076,11 +1153,12 @@ $('#btnJoinShow').addEventListener('click', () => { $('#joinRow').classList.togg
 $('#btnJoin').addEventListener('click', () => NET.join($('#joinCode').value));
 $('#joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') NET.join($('#joinCode').value); });
 $('#btnAddBot').addEventListener('click', () => NET.addBot());
+$('#btnFair').addEventListener('click', () => { if (NET.doc) NET.write({ stock: !NET.doc.stock }); });
 $('#btnStart').addEventListener('click', () => NET.start());
 $('#btnLeave').addEventListener('click', () => { store.del('fr-code'); leaveGame(); });
 
 /* ======================= BOOT ======================= */
-function showDemo() { const G = { status: 'over', players: [0, 1, 2, 3].map((z) => ({ fleet: FR.randomFleet(z), skin: z === 0 ? PROF.p.skin : randSkin() })), sunk: [], shots: {}, radar: [], round: 1 };
+function showDemo() { const gear = META.seatGear(PROF.p); const G = { status: 'over', players: [0, 1, 2, 3].map((z) => ({ fleet: FR.randomFleet(z).map((s, j) => ({ ...s, ...FR.shipStats(j, z === 0 ? gear.ships[j] : botGear(2).ships[j]) })), skin: z === 0 ? PROF.p.skin : randSkin() })), sunk: [], shots: {}, radar: [], round: 1 };
   shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); const m0 = me; me = 0; syncShips(G); me = m0; }
 setZones(null, [{}, {}, {}, {}]);
 Object.assign(camGoal, { r: fitRadius(17) + 4, phi: 1.05 }); Object.assign(camS, camGoal);

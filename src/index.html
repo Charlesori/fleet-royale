@@ -95,7 +95,11 @@ input{font:600 18px Rajdhani,sans-serif;height:48px;border-radius:12px;border:1p
 .btn.pri.alt{background:linear-gradient(#3fa9ff,#1f6fd1);box-shadow:0 4px 0 #0e3c78}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .me{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.05)}
-.me .mt{flex:1;display:grid;gap:3px}.me b{font-size:16px}.me small{color:var(--dim);font-size:13px}.me .go{color:var(--acc);font-size:15px}
+.me .mt{flex:1;display:grid;gap:3px}.me b{font-size:16px}.me small{color:var(--dim);font-size:13px}.me .go{color:var(--acc);font-size:15px;display:grid;justify-items:end;gap:2px}
+.gold{font-weight:700;color:#ffd23f}.gold::before{content:"";display:inline-block;width:.85em;height:.85em;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3b0,#f0b429 55%,#a86f00);margin-right:5px;vertical-align:-1px}
+.acts .buy,.tx .buy,.buy{height:38px;padding:0 12px;border-radius:10px;border:0;background:linear-gradient(#ffd23f,#e0a100);color:#3a2600;font-weight:700;white-space:nowrap}.acts .buy:disabled,.tx .buy:disabled,.buy:disabled{filter:grayscale(1);opacity:.5}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.acts button{height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.05);font-size:14px}
+.slothead{margin:6px 0 0;font:400 17px 'Black Ops One',sans-serif;color:var(--dim)}
 .xpbar{height:7px;border-radius:4px;background:#1a2c44;overflow:hidden;display:block}.xpbar i{display:block;height:100%;background:linear-gradient(90deg,#ff7a2f,#ffc53d);width:0}
 .row{display:flex;gap:8px}.row>*{flex:1}
 .seg{display:flex;gap:6px}.seg button{flex:1;height:44px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
@@ -122,7 +126,7 @@ details ul{padding-left:18px;margin:8px 0}
   <div class="card">
     <h1 class="logo">FLEET<br>ROYALE</h1>
     <p class="tag">Battleship for 2–4 captains. Last fleet afloat wins.</p>
-    <button class="me" id="meCard"><span id="meIns"></span><span class="mt"><b id="meRank">Seaman Recruit</b><span class="xpbar"><i id="meXp"></i></span><small id="meNext"></small></span><span class="go">Hangar</span></button>
+    <button class="me" id="meCard"><span id="meIns"></span><span class="mt"><b id="meRank">Seaman Recruit</b><span class="xpbar"><i id="meXp"></i></span><small id="meNext"></small></span><span class="go"><span class="gold" id="meGold"></span>Hangar</span></button>
     <label>Your callsign<input id="name" maxlength="14" autocomplete="off" placeholder="Captain"></label>
     <div class="grid2">
       <div><label style="margin-bottom:6px">Enemy fleets</label><div class="seg" id="botCount"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3" class="on">3</button></div></div>
@@ -152,7 +156,8 @@ details ul{padding-left:18px;margin:8px 0}
     <p class="note" style="text-align:center">Share this code with your crew</p>
     <div class="code" id="lCode">-----</div>
     <ul class="plist" id="lPlayers"></ul>
-    <div class="row" id="hostCtl"><button class="btn" id="btnAddBot">Add bot</button><button class="btn pri" id="btnStart">Start battle</button></div>
+    <div class="row" id="hostCtl"><button class="btn" id="btnAddBot">Add bot</button><button class="btn" id="btnFair">Fair fight: off</button></div>
+    <button class="btn pri" id="btnStart">Start battle</button>
     <p class="note" id="lNote"></p>
     <button class="btn" id="btnLeave">Leave</button>
   </div>
@@ -192,7 +197,8 @@ select{font:600 16px Rajdhani,sans-serif;height:44px;border-radius:10px;border:1
 <section class="scr hide" id="hangar">
   <div class="card wide">
     <div style="display:flex;justify-content:space-between;align-items:center"><h2 class="logo" style="font-size:30px;text-align:left">HANGAR</h2><button class="btn" id="btnHangarClose" style="height:44px;padding:0 16px">Done</button></div>
-    <div class="tabs" id="htabs"><button data-t="record" class="on">Service record</button><button data-t="arsenal">Arsenal</button><button data-t="camo">Camo</button><button data-t="daily">Daily</button><button data-t="challenges">Challenges</button><button data-t="board">Leaderboard</button></div>
+    <div class="gold" id="hGold"></div>
+    <div class="tabs" id="htabs"><button data-t="record" class="on">Service record</button><button data-t="shipyard">Shipyard</button><button data-t="arsenal">Armory</button><button data-t="modules">Modules</button><button data-t="camo">Paint shop</button><button data-t="daily">Daily</button><button data-t="challenges">Challenges</button><button data-t="board">Leaderboard</button></div>
     <div id="hbody" class="ilist"></div>
   </div>
 </section>

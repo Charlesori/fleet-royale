@@ -48,6 +48,12 @@
     { id: 'tiger', n: 'Tiger shark', base: '#d58a2c', cols: ['#1a1410'], pat: 'tiger' },
     { id: 'lava', n: 'Molten core', base: '#1a1310', cols: ['#ff5a14', '#ffb02e'], pat: 'lava', emis: true },
     { id: 'gold', n: 'Gold command', base: '#d6a63a', cols: ['#f5d27a', '#a67a1e'], pat: 'gold', metal: 1 },
+    { id: 'ocean', n: 'Ocean wave', base: '#1d6f8f', cols: ['#0f4a63', '#5fb4d0', '#e8f6fb'], pat: 'camo', price: 600 },
+    { id: 'sakura', n: 'Sakura', base: '#f2c4d0', cols: ['#d98aa0', '#ffffff', '#b55a75'], pat: 'camo', price: 900 },
+    { id: 'carbon', n: 'Carbon fibre', base: '#1c1f24', cols: ['#2c3038', '#111316'], pat: 'digital', price: 1200 },
+    { id: 'royal', n: 'Royal navy', base: '#2a1d5c', cols: ['#d9b44a', '#150e33'], pat: 'dazzle', price: 1600 },
+    { id: 'neon', n: 'Neon strike', base: '#0b0f1a', cols: ['#29f0ff', '#ff3df2'], pat: 'lava', emis: true, glow: '#29f0ff', price: 2200 },
+    { id: 'chrome', n: 'Polished chrome', base: '#c9d1d9', cols: ['#ffffff', '#7d8a96'], pat: 'gold', metal: 1, price: 3000 },
   ];
   const skinById = (id) => SKINS.find((s) => s.id === id) || SKINS[0];
   function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -120,6 +126,7 @@
     o.kit = (Array.isArray(o.kit) ? o.kit : b.kit).filter((w) => o.unlocked.weapons.includes(w)).slice(0, 3); if (!o.kit.length) o.kit = ['radar', 'air'];
     if (!o.unlocked.skins.includes(o.skin)) o.skin = 'standard';
     o.xp = Math.max(0, +o.xp || 0); o.name = String(o.name || 'Captain').slice(0, 14);
+    if (typeof FR !== 'undefined') ensureEco(o);
     return o;
   }
   const mkOf = (p) => { const m = {}; (p.claimed || []).forEach((c) => { if (c.startsWith('mk_')) m[c.slice(3)] = 2; }); return m; };
@@ -129,7 +136,7 @@
     for (let pass = 0; pass < 3; pass++) CH.forEach((c) => {
       if (p.claimed.includes(c.id) || (c.val(p.stats, p) || 0) < c.goal) return;
       if (c.mk && !p.unlocked.weapons.includes(c.mk)) return; // Mk II only once the weapon is unlocked
-      p.claimed.push(c.id); p.xp += 60;
+      p.claimed.push(c.id); p.xp += 60; p.gold = (p.gold || 0) + 100;
       if (c.reward.skin && !p.unlocked.skins.includes(c.reward.skin)) p.unlocked.skins.push(c.reward.skin);
       if (c.reward.weapon && !p.unlocked.weapons.includes(c.reward.weapon)) p.unlocked.weapons.push(c.reward.weapon);
       got.push(c);
@@ -160,8 +167,16 @@
     let total = lines.reduce((a, l) => a + l[1], 0);
     const mult = online && humans > 1 ? 1.5 : diffMult;
     if (mult !== 1) { const extra = Math.round(total * (mult - 1)); lines.push([mult > 1 ? (online ? 'Online battle bonus' : 'Admiral bots bonus') + ' ×' + mult : 'Easy bots ×' + mult, extra]); total += extra; }
+    const has = (m) => (p.modsEq || []).includes(m);
+    if (has('academy')) { const extra = Math.round(total * 0.15); lines.push(['Naval academy pass +15%', extra]); total += extra; }
     const before = rankOf(p.xp);
     p.xp += total; p.lastGid = G.gid;
+    // Gold
+    const gl = [];
+    let gold = 60 + P.hits * 6 + st.sinks * 20 + st.kills * 60 + outlasted * 25 + (won ? 150 + 50 * opp : 0);
+    gl.push(['Battle pay', gold]);
+    if (mult !== 1) { const e = Math.round(gold * (mult - 1)); gold += e; gl.push([mult > 1 ? 'Bonus ×' + mult : 'Easy bots ×' + mult, e]); }
+    if (has('lucky')) { const e = Math.round(gold * 0.15); gold += e; gl.push(['Lucky doubloon +15%', e]); }
     s.games++; s.hits += P.hits; s.shots += P.shots; s.sinks += st.sinks; s.kills += st.kills; s.carriers += st.carriers;
     s.maxKills = Math.max(s.maxKills, st.kills); s.radarFinds += st.radarFinds || 0;
     for (const [k, v] of Object.entries(st.use || {})) s.use[k] = (s.use[k] || 0) + v;
@@ -169,9 +184,13 @@
     if (won) { s.wins++; s.streak++; s.bestStreak = Math.max(s.bestStreak, s.streak); if (online && humans > 1) s.onlineWins++; if (acc >= 0.5) s.accWins++; if (st.lost === 0) s.flawless++; if (opp >= 3) s.bigWins++; }
     else s.streak = 0;
     const daily = dailyRecord(p, P, st, won);
-    daily.forEach((m) => { lines.push(['Daily mission: ' + m.n, DAILY_XP]); total += DAILY_XP; });
+    daily.forEach((m) => { lines.push(['Daily mission: ' + m.n, DAILY_XP]); total += DAILY_XP; gl.push(['Daily mission', 50]); gold += 50; });
     const unlocks = claimNew(p);
-    return { p, lines, total, before, after: rankOf(p.xp), unlocks, daily, won };
+    unlocks.forEach((c) => { gl.push(['Challenge: ' + c.n, 100]); gold += 100; });
+    const after = rankOf(p.xp);
+    for (let r = before + 1; r <= after; r++) { gl.push(['Promotion to ' + RANKS[r].n, 100 + 25 * r]); gold += 100 + 25 * r; }
+    p.gold = (p.gold || 0) + gold - unlocks.length * 100; // claimNew already paid challenge gold
+    return { p, lines, total, before, after, unlocks, daily, won, gold, goldLines: gl };
   }
 
 
@@ -218,6 +237,51 @@
     const xp = 20 * Math.min(L.streak, 7); p.xp += xp; return { streak: L.streak, xp };
   }
 
-  const api = { RANKS, rankOf, insignia, SKINS, skinById, drawSkin, CH, blankProfile, fixProfile, mkOf, challengeState, claimNew, recordGame, dailyState, dailyRecord, login, DAILY_XP, today };
+
+  // ---------- Gold economy: shipyard, armory, modules, paint shop ----------
+  const SLOT_MULT = [1.5, 1.3, 1.1, 1];
+  const START_GOLD = 500;
+  function ensureEco(p) {
+    if (typeof p.gold !== 'number' || !isFinite(p.gold)) p.gold = START_GOLD;
+    p.ships = p.ships && typeof p.ships === 'object' ? p.ships : {};
+    FR.STD.forEach((sid) => { if (!p.ships[sid]) p.ships[sid] = { armor: 0, stealth: 0, crew: 0 }; });
+    if (!Array.isArray(p.fleet) || p.fleet.length !== 4) p.fleet = FR.STD.slice();
+    p.fleet = p.fleet.map((sid, i) => (FR.HULLS[sid] && FR.HULLS[sid].slot === i && p.ships[sid] ? sid : FR.STD[i]));
+    p.mods = (Array.isArray(p.mods) ? p.mods : []).filter((m) => FR.MODULES[m]);
+    p.modsEq = (Array.isArray(p.modsEq) ? p.modsEq : []).filter((m) => p.mods.includes(m)).slice(0, modSlots(p));
+    return p;
+  }
+  const modSlots = (p) => (rankOf(p.xp || 0) >= 9 ? 3 : 2);
+  const upCap = (sid, track) => { const h = FR.HULLS[sid]; return track === 'armor' ? h.armorMax - (h.armor || 0) : track === 'stealth' ? 2 - (h.stealth || 0) : 1; };
+  const upPrice = (sid, track, lvl) => { const m = SLOT_MULT[FR.HULLS[sid].slot]; return Math.round((track === 'armor' ? 700 * lvl : track === 'stealth' ? 600 * lvl : 1200) * m / 50) * 50; };
+  function priceOf(kind, id, extra) {
+    if (kind === 'ship') return FR.HULLS[id].price;
+    if (kind === 'weapon') return FR.WEAPONS[id].price || 0;
+    if (kind === 'module') return FR.MODULES[id].price;
+    if (kind === 'skin') return skinById(id).price || 0;
+    if (kind === 'upgrade') return upPrice(id, extra.track, extra.lvl);
+    return 0;
+  }
+  // Returns '' on success, or a reason.
+  function buy(p, kind, id, track) {
+    ensureEco(p); let price = 0;
+    if (kind === 'ship') { if (p.ships[id]) return 'Already in your hangar'; price = priceOf(kind, id); }
+    else if (kind === 'weapon') { if (p.unlocked.weapons.includes(id)) return 'Already unlocked'; price = priceOf(kind, id); }
+    else if (kind === 'module') { if (p.mods.includes(id)) return 'Already owned'; price = priceOf(kind, id); }
+    else if (kind === 'skin') { const k = skinById(id); if (!k.price) return 'This camo is a challenge prize'; if (p.unlocked.skins.includes(id)) return 'Already owned'; price = k.price; }
+    else if (kind === 'upgrade') { const u = p.ships[id]; if (!u) return 'Buy the ship first'; const lvl = (u[track] | 0) + 1; if (lvl > upCap(id, track)) return 'Fully upgraded'; price = upPrice(id, track, lvl); }
+    else return 'Unknown item';
+    if (p.gold < price) return 'You need ' + (price - p.gold) + ' more gold';
+    p.gold -= price;
+    if (kind === 'ship') p.ships[id] = { armor: 0, stealth: 0, crew: 0 };
+    else if (kind === 'weapon') p.unlocked.weapons.push(id);
+    else if (kind === 'module') p.mods.push(id);
+    else if (kind === 'skin') p.unlocked.skins.push(id);
+    else if (kind === 'upgrade') p.ships[id][track] = (p.ships[id][track] | 0) + 1;
+    return '';
+  }
+  function seatGear(p) { ensureEco(p); return { ships: p.fleet.map((sid) => ({ sid, ...p.ships[sid] })), mods: p.modsEq.slice() }; }
+
+  const api = { RANKS, rankOf, insignia, SKINS, skinById, drawSkin, CH, blankProfile, fixProfile, mkOf, challengeState, claimNew, recordGame, dailyState, dailyRecord, login, DAILY_XP, today, ensureEco, modSlots, upCap, upPrice, priceOf, buy, seatGear, START_GOLD };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.META = api;
 })(typeof self !== 'undefined' ? self : this);
