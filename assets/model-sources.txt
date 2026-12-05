@@ -15,3 +15,4 @@ https://static.poly.pizza/d3be0c96-331a-4426-8814-fa027f6c8db0.glb aeroplane
 https://static.poly.pizza/908a29de-a70c-467a-ad90-0348e0a5e1cb.glb missile
 https://static.poly.pizza/6f3cef79-867c-4b3c-9d97-346e465e4079.glb helicopter
 https://static.poly.pizza/e05fe724-a3b2-455d-a644-40cfb4bdd11e.glb ship_pd
+# retry with referer

@@ -17,8 +17,8 @@ jobs:
         run: |
           mkdir -p assets/models-raw && cd assets/models-raw
           grep -v '^#' ../model-sources.txt | grep -v '^$' | while read -r url name; do
-            curl -sSL --fail --retry 3 -A "Mozilla/5.0" -o "$name.glb" "$url" || echo "FAILED $url"
-            curl -sSL --fail --retry 3 -A "Mozilla/5.0" -o "$name.jpg" "${url%.glb}.jpg" || true
+            curl -sSL --fail --retry 3 -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36" -e "https://poly.pizza/" -H "Origin: https://poly.pizza" -o "$name.glb" "$url" || echo "FAILED $url"
+            curl -sSL --fail --retry 3 -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36" -e "https://poly.pizza/" -o "$name.jpg" "${url%.glb}.jpg" || true
           done
           ls -la
       - name: Commit
