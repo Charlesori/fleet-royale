@@ -182,6 +182,7 @@ details ul{padding-left:18px;margin:8px 0}
     <p class="note" id="nameNote" style="margin-top:4px"></p></div>
     <button class="btn" id="btnFriends">Friends</button>
     <div class="upd hide" id="invite"><span><b id="invT">Battle invite</b><small id="invS"></small></span><button class="buy" id="btnInvJoin">Join</button><button class="vplay" id="btnInvX">Dismiss</button></div>
+    <div><label style="margin-bottom:6px">Battle mode</label><div class="seg" id="teamSel"><button data-n="off">Free-for-all</button><button data-n="on">2 v 2 teams</button></div></div>
     <div class="grid2">
       <div><label style="margin-bottom:6px">Enemy fleets</label><div class="seg" id="botCount"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3" class="on">3</button></div></div>
       <div><label style="margin-bottom:6px">Bot skill</label><div class="seg" id="botLvl"><button data-n="0">Easy</button><button data-n="1" class="on">Vet</button><button data-n="2">Adm</button></div></div>
@@ -260,6 +261,8 @@ details ul{padding-left:18px;margin:8px 0}
     <div class="row"><input id="frCode" maxlength="6" placeholder="Friend's code" style="text-transform:uppercase"><button class="btn pri" id="btnFrAdd" style="flex:.5;height:48px">Add</button></div>
     <p class="err" id="frErr"></p>
     <div id="frList" class="ilist"></div>
+    <h3 class="slothead">Clan</h3>
+    <div id="clanBox" class="ilist"></div>
     <h3 class="slothead">Recent captains</h3>
     <div id="frRecent" class="ilist"></div>
     <h3 class="slothead hide" id="frBlockedH">Blocked captains</h3>

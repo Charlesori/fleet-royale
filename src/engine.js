@@ -209,7 +209,7 @@
     const G = {
       v: 4, q: Q, n: nShips, pu, gid: Math.floor(rnd() * 1e9).toString(36) + Date.now().toString(36), status: 'playing', players: ps, stock: !!opts.stock,
       turn: Math.floor(rnd() * ps.length), round: 1, shots: {}, radar: [], intel: [], sunk: [], out: [],
-      winner: null, seq: 0, last: [], log: [], turnAt: Date.now(), rocks: (opts.rocks || []).slice(), crates: [], bounty: -1,
+      winner: null, seq: 0, last: [], log: [], turnAt: Date.now(), teams: opts.teams && ps.length === 4 ? [0, 1, 1, 0] : null, rocks: (opts.rocks || []).slice(), crates: [], bounty: -1,
     };
     ps.forEach((P, i) => { if (!hasMod(P, 'sonar')) return;
       ps.forEach((Q2, z) => { if (z === i) return; const c = []; Q2.fleet.forEach((s) => { if (s.stealth < 1) s.cells.forEach((xy) => c.push(xy)); });
@@ -220,7 +220,8 @@
   const isHit = (G, x, y) => G.shots[key(x, y)] && G.shots[key(x, y)].r === 'h';
   const shipHit = (G, cells) => cells.every(([x, y]) => isHit(G, x, y));
   const isSunk = (G, p, i) => G.sunk.some((s) => s.p === p && s.i === i);
-  const enemyZone = (G, me, z) => z !== me && z < G.players.length && G.players[z].alive;
+  const sameTeam = (G, a, b) => !!(G.teams && G.teams[a] != null && G.teams[a] === G.teams[b]);
+  const enemyZone = (G, me, z) => z !== me && z < G.players.length && G.players[z].alive && !sameTeam(G, me, z);
   const targetable = (G, me, x, y) => inBoard(x, y) && enemyZone(G, me, zoneOf(x, y)) && !G.shots[key(x, y)] && !isRock(x, y);
   function shipAt(G, x, y) {
     const z = zoneOf(x, y); const p = G.players[z]; if (!p) return null;
@@ -396,7 +397,7 @@
       cells.forEach(([a2, b2]) => strike(G, me, a2, b2, ev, w));
     } else if (w === 'torpedo') {
       const path = areaCells(w, x, y, dir); ev.push({ t: 'torpedo', by: me, x, y, dir, path });
-      for (const [a2, b2] of path) { if (isRock(a2, b2)) { ev.push({ t: 'reef', x: a2, y: b2, by: me }); break; } if (G.shots[key(a2, b2)]) continue; if (strike(G, me, a2, b2, ev, w)) break; }
+      for (const [a2, b2] of path) { if (isRock(a2, b2)) { ev.push({ t: 'reef', x: a2, y: b2, by: me }); break; } if (G.shots[key(a2, b2)] || !enemyZone(G, me, zoneOf(a2, b2))) continue; if (strike(G, me, a2, b2, ev, w)) break; }
     } else if (w === 'radar') {
       let n = 0;
       areaCells('radar', x, y).forEach(([a2, b2]) => {
@@ -432,8 +433,9 @@
   }
   function finish(G, ev, me, ends) {
     const alive = G.players.filter((p) => p.alive);
-    if (alive.length <= 1) {
-      G.status = 'over'; G.winner = alive.length ? G.players.indexOf(alive[0]) : me;
+    const sides = new Set(alive.map((p) => (G.teams ? 't' + G.teams[G.players.indexOf(p)] : p.id + G.players.indexOf(p))));
+    if (alive.length <= 1 || sides.size <= 1) {
+      G.status = 'over'; G.winner = alive.length ? G.players.indexOf(alive[0]) : me; if (G.teams) G.winTeam = G.teams[G.winner];
       ev.push({ t: 'win', p: G.winner }); G.log.push(G.players[G.winner].name + ' rules the waves');
     } else if (ends || !G.players[G.turn].alive) nextTurn(G, ev);
     G.seq++; G.last = ev;
@@ -502,7 +504,7 @@
     return { type: 'fire', by: me, x: c[0], y: c[1] };
   }
 
-  const api = { genRocks, setRocks, isRock, CLASSES, CLS, REQ, reqFor, reqText, hasReq, capFor, DEFAULT_COMP, STD_OF, cleanComp, lensOf, AIRCRAFT, planeCd, cleanAir, SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
+  const api = { sameTeam, enemyZone, genRocks, setRocks, isRock, CLASSES, CLS, REQ, reqFor, reqText, hasReq, capFor, DEFAULT_COMP, STD_OF, cleanComp, lensOf, AIRCRAFT, planeCd, cleanAir, SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
     randomFleet, validFleet, newGame, act, check, botMove, targetable, shipAt, lineCells, areaCells, shipHit, costOf, isSunk, cleanKit, shipStats, maxEnergy, cleanMods };
   Object.defineProperty(api, 'N', { get: () => N }); Object.defineProperty(api, 'Q', { get: () => Q });
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FR = api;

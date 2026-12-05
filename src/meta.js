@@ -150,7 +150,7 @@
     const p = fixProfile(JSON.parse(JSON.stringify(p0)));
     if (p.lastGid === G.gid) return { p, dup: true };
     const P = G.players[me], st = P.st || { use: {}, hitw: {} }, s = p.stats;
-    const won = G.winner === me, opp = G.players.length - 1;
+    const won = G.winner === me || (G.teams && G.winTeam != null && G.teams[me] === G.winTeam), opp = G.teams ? 2 : G.players.length - 1;
     const humans = G.players.filter((q) => !q.bot).length;
     const acc = P.shots ? P.hits / P.shots : 0;
     const place = won ? 0 : G.out.length - G.out.indexOf(me); // how many outlasted you

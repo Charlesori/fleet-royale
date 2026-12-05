@@ -1070,7 +1070,7 @@ function renderHUD(G) {
   if (!G) return;
   const myTurn = myTurnNow(G); const P = G.players[G.turn];
   if (TUT.active && G.status === 'playing') { if (myTurn) { const e = (G.players[me] || {}).energy || 0; if (TUT.seen.has('turn') && e >= 3 && (G.players[me].kit || []).length) TUT.on('energy'); TUT.on('turn'); } if (G.round >= 4) TUT.on('radio'); }
-  $('#bTitle').textContent = G.status === 'over' ? (G.winner === me ? 'Victory' : G.players[G.winner].name + ' wins') : myTurn ? 'Your turn' : P.name + ' is aiming';
+  $('#bTitle').textContent = G.status === 'over' ? (iWon(G) ? 'Victory' : G.teams ? 'Defeat' : G.players[G.winner].name + ' wins') : myTurn ? 'Your turn' : P.name + ' is aiming';
   $('#bTitle').style.color = G.status === 'over' ? FR.COLORS[G.winner] : FR.COLORS[G.turn];
   $('#bSub').textContent = G.players[me] && !G.players[me].alive && G.status === 'playing' ? 'You are out — spectating' : myTurn ? HINT[UI.weapon] : 'Round ' + G.round;
   const chips = $('#chips'); chips.textContent = '';
@@ -1078,7 +1078,7 @@ function renderHUD(G) {
     if (!p.bot) { const ins = document.createElement('span'); ins.innerHTML = META.insignia(p.rank | 0, 18); ins.style.display = 'flex'; c.appendChild(ins); }
     if (CB.on()) { const sy = document.createElement('span'); sy.textContent = CB.sym[i]; sy.style.color = FR.COLORS[i]; sy.style.fontSize = '16px'; c.appendChild(sy); } const n = document.createElement('span'); n.textContent = p.name + (i === me ? ' (you)' : ''); c.appendChild(n);
     const pips = document.createElement('span'); pips.className = 'pips'; p.fleet.forEach((s, j) => { const e = document.createElement('i'); if (G.sunk.some((q) => q.p === i && q.i === j)) e.className = 'x'; pips.appendChild(e); }); c.appendChild(pips);
-    const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); if (G.bounty === i) { const bt = document.createElement('span'); bt.className = 'bty'; bt.textContent = 'BOUNTY'; c.appendChild(bt); } c.style.cursor = 'pointer'; c.onclick = () => PCARD.open({ id: p.id || (p.bot ? 'bot' + i : 'you'), name: p.name, bot: p.bot, lvl: p.lvl, rank: p.rank }); chips.appendChild(c); });
+    const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); if (G.teams && i !== me && G.teams[i] === G.teams[me]) { const al = document.createElement('span'); al.className = 'bty'; al.style.background = '#3d6b2a'; al.textContent = 'ALLY'; c.appendChild(al); } if (G.bounty === i) { const bt = document.createElement('span'); bt.className = 'bty'; bt.textContent = 'BOUNTY'; c.appendChild(bt); } c.style.cursor = 'pointer'; c.onclick = () => PCARD.open({ id: p.id || (p.bot ? 'bot' + i : 'you'), name: p.name, bot: p.bot, lvl: p.lvl, rank: p.rank }); chips.appendChild(c); });
   const Me = G.players[me]; const wl = $('#wlist'); wl.textContent = '';
   if (Me) {
     if (myTurn && (!FR.hasReq(Me, UI.weapon) || (isPlane(UI.weapon) ? !(Me.air || []).some((a) => 'p:' + a.id === UI.weapon && !a.ready) : FR.costOf(Me, UI.weapon) > Me.energy))) UI.weapon = 'fire';
@@ -1397,10 +1397,11 @@ async function renderHangar() {
       body.appendChild(item({ title: c.n, sub: c.d + ' · ' + rw + ' · +60 merit', prog: c.cur / c.goal, tag: c.done ? 'complete' : c.cur + '/' + c.goal, ok: c.done, left: c.reward.skin ? swatch(c.reward.skin) : null })); });
   } else if (htab === 'board') {
     if (!BK.db) { body.appendChild(el('p', 'note', 'The leaderboard needs online play.')); return; }
-    const sw = el('div', 'seg'); [['all', 'All-time'], ['cup', 'Weekend Cup']].forEach(([k, t]) => { const b = el('button', CUP.view === k ? 'on' : '', t); b.onclick = () => { CUP.view = k; renderHangar(); }; sw.appendChild(b); }); body.appendChild(sw);
+    const sw = el('div', 'seg'); [['all', 'All-time'], ['cup', 'Weekend Cup'], ['clans', 'Clans']].forEach(([k, t]) => { const b = el('button', CUP.view === k ? 'on' : '', t); b.onclick = () => { CUP.view = k; renderHangar(); }; sw.appendChild(b); }); body.appendChild(sw);
     if (CUP.view === 'cup') { await CUP.renderBoard(body); return; }
+    if (CUP.view === 'clans') { await CLAN.board(body); return; }
     body.appendChild(el('p', 'note', 'Loading the top captains…'));
-    try { const q = await BK.db.collection('profiles').orderBy('xp', 'desc').limit(25).get(); if (htab !== 'board' || CUP.view === 'cup') return; body.textContent = ''; body.appendChild(sw);
+    try { const q = await BK.db.collection('profiles').orderBy('xp', 'desc').limit(25).get(); if (htab !== 'board' || CUP.view !== 'all') return; body.textContent = ''; body.appendChild(sw);
       q.docs.forEach((d, i) => { const v = d.data(); const x = el('span'); x.innerHTML = META.insignia(META.rankOf(+v.xp || 0), 34);
         body.appendChild(item({ title: (i + 1) + '. ' + String(v.name || 'Captain').slice(0, 14) + (d.id === BK.uid ? ' (you)' : ''), sub: META.RANKS[META.rankOf(+v.xp || 0)].n + ' · ' + (+v.xp || 0) + ' merit · ' + ((v.stats || {}).wins || 0) + ' wins', left: x, on: d.id === BK.uid })); });
       if (!q.docs.length) body.appendChild(el('p', 'note', 'No captains yet. Play a battle to get on the board.'));
@@ -1411,13 +1412,46 @@ $$('#htabs button').forEach((b) => b.addEventListener('click', () => { htab = b.
 $('#btnHangarClose').addEventListener('click', () => $('#hangar').classList.add('hide'));
 $('#meCard').addEventListener('click', () => { audioOn(); openHangar('record'); });
 
+/* ======================= CLANS ======================= */
+const CLAN = {
+  code() { return Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join(''); },
+  async create(name, tag) { name = String(name || '').trim().slice(0, 16); tag = String(tag || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    if (name.length < 3 || tag.length < 2) { toast('Clan name needs 3+ letters and a 2-4 letter tag'); return; }
+    const id = this.code(); try { await BK.db.doc('clans/' + id).set({ name, tag, owner: BK.uid, at: Date.now() }); PROF.p.clan = { id, name, tag }; PROF.save(); toast('Clan ' + name + ' [' + tag + '] created! Share code ' + id, '#7fbf4a', 4000); this.render(); }
+    catch (e) { toast('Could not create the clan. Try again.'); } },
+  async join(id) { id = String(id || '').trim().toUpperCase(); if (id.length !== 6) { toast('Clan codes have 6 characters'); return; }
+    try { const d = await BK.db.doc('clans/' + id).get(); if (!d.exists) { toast('No clan has that code'); return; } const v = d.data(); PROF.p.clan = { id, name: String(v.name).slice(0, 16), tag: String(v.tag).slice(0, 4) }; PROF.save(); toast('You joined ' + v.name + ' [' + v.tag + ']', '#7fbf4a', 3000); this.render(); }
+    catch (e) { toast('Could not join the clan. Try again.'); } },
+  leave() { if (!confirm('Leave your clan?')) return; PROF.p.clan = null; PROF.save(); this.render(); },
+  async render() { const box = $('#clanBox'); if (!box) return; box.textContent = ''; const c = PROF.p.clan;
+    if (!BK.db || BK.kind !== 'firebase') { box.appendChild(el('p', 'note', 'Clans need online play.')); return; }
+    if (!c) { box.appendChild(el('p', 'note', 'Team up with friends under one flag. Create a clan or join one with its code.'));
+      const r1 = el('div', 'row'); const n = el('input'); n.placeholder = 'Clan name'; n.maxLength = 16; const t = el('input'); t.placeholder = 'TAG'; t.maxLength = 4; t.style.flex = '.4'; t.style.textTransform = 'uppercase'; r1.appendChild(n); r1.appendChild(t); box.appendChild(r1);
+      const cb = el('button', 'btn pri', 'Create clan'); cb.onclick = () => this.create(n.value, t.value); box.appendChild(cb);
+      const r2 = el('div', 'row'); const j = el('input'); j.placeholder = 'Clan code'; j.maxLength = 6; j.style.textTransform = 'uppercase'; const jb = el('button', 'btn', 'Join'); jb.style.flex = '.5'; jb.onclick = () => this.join(j.value); r2.appendChild(j); r2.appendChild(jb); box.appendChild(r2); return; }
+    const head = item({ title: c.name + ' [' + c.tag + ']', sub: 'Clan code ' + c.id + ': share it with your crew' }); box.appendChild(head);
+    try { const q = await BK.db.collection('profiles').where('clan.id', '==', c.id).limit(30).get(); let tot = 0;
+      const ms = q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (+b.xp || 0) - (+a.xp || 0));
+      ms.forEach((m) => { tot += +m.xp || 0; const on = FRIENDS.online(m); const it = item({ title: String(m.name || 'Captain').slice(0, 14) + (m.id === BK.uid ? ' (you)' : ''), sub: META.RANKS[META.rankOf(+m.xp || 0)].n + ' · ' + (on ? 'online' : 'offline'), onClick: () => PCARD.open({ id: m.id, name: m.name, rank: META.rankOf(+m.xp || 0) }) }); box.appendChild(it); });
+      head.querySelector('small').textContent = 'Clan code ' + c.id + ' · ' + ms.length + ' members · ' + tot.toLocaleString() + ' clan merit';
+    } catch (e) { box.appendChild(el('p', 'note', 'Could not load members right now.')); }
+    const lb = el('button', 'btn', 'Leave clan'); lb.onclick = () => this.leave(); box.appendChild(lb); },
+  async board(body) { body.appendChild(el('p', 'note', 'Clans ranked by the total merit of their captains.'));
+    try { const q = await BK.db.collection('profiles').orderBy('xp', 'desc').limit(300).get(); if (htab !== 'board' || CUP.view !== 'clans') return; const agg = {};
+      q.docs.forEach((d) => { const v = d.data(), c = v.clan; if (!c || !c.id) return; const a = agg[c.id] = agg[c.id] || { name: c.name, tag: c.tag, xp: 0, n: 0 }; a.xp += +v.xp || 0; a.n++; });
+      const list = Object.entries(agg).sort((a, b) => b[1].xp - a[1].xp).slice(0, 15);
+      if (!list.length) body.appendChild(el('p', 'note', 'No clans yet. Create one in Friends.'));
+      list.forEach(([id, a], i) => body.appendChild(item({ title: (i + 1) + '. ' + a.name + ' [' + a.tag + ']', sub: a.n + ' captains · ' + a.xp.toLocaleString() + ' merit', on: PROF.p.clan && PROF.p.clan.id === id })));
+    } catch (e) { body.appendChild(el('p', 'note', 'Could not load clans right now.')); } },
+};
+
 /* ======================= WEEKEND CUP ======================= */
 const CUP = { view: 'all',
   week(d = new Date()) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - day); return t.toISOString().slice(0, 10).replace(/-/g, ''); },
   field(w) { return 'cup_' + (w || this.week()); },
   open(d = new Date()) { const g = d.getDay(); return g === 6 || g === 0 || (g === 5 && d.getHours() >= 18); },
   left() { const d = new Date(), e = new Date(d); e.setDate(d.getDate() + ((7 - d.getDay()) % 7)); e.setHours(23, 59, 59); const h = Math.max(0, Math.round((e - d) / 3600000)); return h > 24 ? Math.floor(h / 24) + ' days ' + (h % 24) + ' h' : h + ' h'; },
-  award(G, rep) { if (!this.open() || !G || !G.players[me]) return; const P = G.players[me], won = G.winner === me, online = mode === 'online';
+  award(G, rep) { if (!this.open() || !G || !G.players[me]) return; const P = G.players[me], won = iWon(G), online = mode === 'online';
     const pts = online ? (won ? 10 : 2) + (P.st.sinks | 0) : G.diff === 2 && G.camp == null ? (won ? 3 : 0) : 0; if (!pts) return;
     const f = this.field(); PROF.p[f] = (PROF.p[f] | 0) + pts; PROF.save(); setTimeout(() => toast('+' + pts + ' Weekend Cup points (' + PROF.p[f] + ' total)', '#ffc53d', 3000), 2500); },
   async renderBoard(body) {
@@ -1621,6 +1655,7 @@ const CB = { std: FR.COLORS.slice(), alt: ['#d55e00', '#0072b2', '#f0e442', '#cc
   on() { return store.get('fr-cb') === 'on'; },
   apply() { FR.COLORS.splice(0, 4, ...(this.on() ? this.alt : this.std)); flagSig = ''; buoySig = ''; document.body.classList.toggle('cb', this.on()); if (latest) { setZones(latest); renderHUD(latest); } else setZones(null, [{}, {}, {}, {}]); },
 };
+$$('#teamSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-teams') || 'off')); b.addEventListener('click', () => { store.set('fr-teams', b.dataset.n); $$('#teamSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#cbSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-cb') || 'off')); b.addEventListener('click', () => { store.set('fr-cb', b.dataset.n); $$('#cbSel button').forEach((q) => q.classList.toggle('on', q === b)); CB.apply(); }); });
 $$('#langSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === ((window.I18N && I18N.lang) || 'en')); b.addEventListener('click', () => { if (window.I18N) I18N.set(b.dataset.n); $$('#langSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#callSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-callouts') || 'on')); b.addEventListener('click', () => { store.set('fr-callouts', b.dataset.n); $$('#callSel button').forEach((q) => q.classList.toggle('on', q === b)); if (b.dataset.n === 'on') { audioOn(); CALL.siren(); } }); });
@@ -1649,14 +1684,15 @@ function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] :
   if (PC.timeUp()) { toast('Daily play time is used up. See you tomorrow, Captain!', '#ffd23f', 4000); return; }
   audioOn(); resetBoard(); mode = 'local'; me = 0;
   const names = [...BOTNAMES].sort(() => Math.random() - 0.5);
-  const T = TUT.active, n = CM ? CM.ships : T ? 3 : fleetN, pu = CM ? CM.pu : T ? 2 : puN, q = CM ? CM.q : T ? 8 : n >= 6 ? Math.max(seaQ, 10) : seaQ, nb = CM ? CM.bots.length : T ? 1 : botN, lvl = T ? 0 : botLvl;
+  const TEAMS = !CM && !TUT.active && store.get('fr-teams') === 'on';
+  const T = TUT.active, n = CM ? CM.ships : T ? 3 : fleetN, pu = CM ? CM.pu : T ? 2 : puN, q = CM ? CM.q : T ? 8 : n >= 6 ? Math.max(seaQ, 10) : seaQ, nb = CM ? CM.bots.length : T ? 1 : TEAMS ? 3 : botN, lvl = T ? 0 : botLvl;
   if (CM) toast('Mission ' + (tut.camp + 1) + ': ' + CM.n, '#ffc53d', 3000);
   const rocks = !T && store.get('fr-reefs') !== 'off' ? FR.genRocks(q) : []; FR.setSize(q); renderRocks(rocks);
   openPrep(n, pu, q, () => {
   const si = PROF.seatInfo(n, pu);
   const players = [{ id: 'you', bot: false, ...si, name: myName() }, ...Array.from({ length: nb }, (_, i) => CM ? botPlayer(i + 1, CM.bots[i][0], CM.bots[i][1], n, pu) : botPlayer(i + 1, names[i], lvl, n, pu))];
   show(null);
-  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu, rocks }); G.wx = CM && CM.wx ? CM.wx : WX.pref(); G.diff = CM ? Math.max(...CM.bots.map((x) => x[1])) : lvl; if (CM) G.camp = tut.camp; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
+  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu, rocks, teams: TEAMS }); if (TEAMS) toast('2 v 2: ' + players[3].name + ' is your ally', '#7fbf4a', 3500); G.wx = CM && CM.wx ? CM.wx : WX.pref(); G.diff = CM ? Math.max(...CM.bots.map((x) => x[1])) : lvl; if (CM) G.camp = tut.camp; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
     setTimeout(() => { const s = 1 + Math.floor(Math.random() * nb); botSay(s, botP(players[s].name).start); }, 1500); }, q);
   });
 }
@@ -1668,6 +1704,7 @@ $('#btnHome').addEventListener('click', leaveGame);
 $('#btnView').addEventListener('click', () => { show(null); viewAll(); });
 $('#btnAgain').addEventListener('click', () => { if (mode === 'local' && latest && latest.camp != null) { const c = latest.camp, nx = latest.winner === me && c + 1 < CAMP.length && c + 1 <= campDone() ? c + 1 : c; startLocal({ camp: nx }); } else if (mode === 'local') startLocal(); else if (mode === 'online' && NET.isHost) NET.rematch(); else leaveGame(); });
 
+const iWon = (G) => G.winner === me || !!(G.teams && G.winTeam != null && G.teams[me] === G.winTeam);
 function finishGame(G) { if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
     if (first) p.camp = G.camp + 1; p.gold = (p.gold | 0) + (first ? m.gold : Math.round(m.gold / 4));
     if (first && m.skin && !p.unlocked.skins.includes(m.skin)) { p.unlocked.skins.push(m.skin); setTimeout(() => toast('Campaign complete! Admiralty ensign camo unlocked', '#ffc53d', 5000), 3500); }
@@ -1678,7 +1715,7 @@ function finishGame(G) { if (G.camp != null && G.winner === me && G.players[me] 
   showOver(G, rep);
 }
 function showOver(G, rep) {
-  const w = G.winner === me; $('#oTitle').textContent = w ? 'VICTORY' : 'DEFEAT'; $('#oTitle').style.color = FR.COLORS[G.winner];
+  const w = iWon(G); $('#oTitle').textContent = w ? 'VICTORY' : 'DEFEAT'; $('#oTitle').style.color = FR.COLORS[G.winner];
   $('#oSub').textContent = w ? 'Yours is the last fleet afloat.' : G.players[G.winner].name + ' rules the waves.';
   const st = $('#oStats'); st.textContent = '';
   G.players.map((p, i) => ({ p, i })).sort((a, b) => b.p.hits - a.p.hits).forEach(({ p, i }) => { const d = el('div'); const a = el('span', null, p.name); a.style.color = FR.COLORS[i];
@@ -1811,7 +1848,7 @@ const NET = {
       const humans = d.roster.filter((p) => !p.bot); const seats = Object.fromEntries(this.seatDocs.map((s) => [s.id, s]));
       const n = d.n || 4, pu = d.pu || 3; const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready && FR.validFleet(s.fleet, d.roster.indexOf(p), FR.lensOf(FR.cleanComp(s.ships, n))); });
       if (allReady && !this.started) { this.started = true;
-        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu, rocks: d.rocks || [] }); G.wx = WX.pref();
+        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu, rocks: d.rocks || [], teams: store.get('fr-teams') === 'on' && d.roster.length === 4 }); G.wx = WX.pref();
         await this.write({ status: 'playing', G }); }
     }
   },
@@ -1904,7 +1941,7 @@ const FRIENDS = {
   dismiss() { if (!this.cur) return; this.dismissed.add(this.cur.id); store.set('fr-inv-x', JSON.stringify([...this.dismissed].slice(-50))); $('#invite').classList.add('hide'); },
 };
 $('#btnInvFr').addEventListener('click', () => { show('friends'); FRIENDS.render(); });
-$('#btnFriends').addEventListener('click', () => { audioOn(); show('friends'); FRIENDS.render(); });
+$('#btnFriends').addEventListener('click', () => { audioOn(); show('friends'); FRIENDS.render(); CLAN.render(); });
 $('#btnFrClose').addEventListener('click', () => { show(mode === 'online' && NET.doc && NET.doc.status === 'lobby' ? 'lobby' : 'home'); });
 $('#btnFrAdd').addEventListener('click', () => FRIENDS.add($('#frCode').value));
 $('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS.add($('#frCode').value); });
@@ -1972,7 +2009,7 @@ const PCARD = {
       if (d) { const st = d.stats || {}; $('#pcRank').textContent = META.RANKS[META.rankOf(+d.xp || 0)].n + ' · ' + (+d.xp || 0) + ' merit'; $('#pcIns').innerHTML = META.insignia(META.rankOf(+d.xp || 0), 40);
         g.appendChild(this.stat(st.games | 0, 'battles')); g.appendChild(this.stat(st.wins | 0, 'victories')); g.appendChild(this.stat(st.games ? Math.round(100 * (st.wins | 0) / st.games) + '%' : '–', 'win rate'));
         g.appendChild(this.stat(st.sinks | 0, 'ships sunk')); g.appendChild(this.stat(st.shots ? Math.round(100 * (st.hits | 0) / st.shots) + '%' : '–', 'accuracy')); g.appendChild(this.stat(st.bestStreak | 0, 'best streak'));
-        $('#pcLine').textContent = 'Flagship: ' + this.flagship(d) + (d.tag ? ' · Friend code ' + d.tag : ''); }
+        $('#pcLine').textContent = (d.clan && d.clan.name ? 'Clan ' + d.clan.name + ' [' + d.clan.tag + '] · ' : '') + 'Flagship: ' + this.flagship(d) + (d.tag ? ' · Friend code ' + d.tag : ''); }
       else $('#pcLine').textContent = 'Service record not available offline.';
     }
     this.acts();
