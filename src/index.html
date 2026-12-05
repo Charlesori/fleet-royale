@@ -83,6 +83,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   </div>
 </div>
 <div id="toast"></div>
+<div id="hotCurtain" class="hide"><div><b id="hcT"></b><p id="hcS"></p><button class="btn pri" id="hcGo">I'm ready</button></div></div>
 <div id="clipBox" class="hide"><div class="pc-in"><b style="font:400 22px 'Black Ops One',sans-serif">Battle highlights</b><video id="clipVid" playsinline controls loop style="width:100%;max-height:58vh;border-radius:6px;margin:10px 0;background:#000"></video><div class="row"><button class="btn" id="clipX">Close</button><button class="btn pri" id="clipShare">Share</button></div></div></div>
 <div id="truceBar" class="hide"><span id="tbTxt"></span><button class="buy" id="tbYes">Accept</button><button class="vb" id="tbNo">Decline</button></div>
 <div id="replayBar" class="hide"><span id="rpInfo">Replay</span><button class="vb" id="rpFast">Fast ×3</button><button class="vb" id="rpStop">Exit replay</button></div>
@@ -197,6 +198,7 @@ details ul{padding-left:18px;margin:8px 0}
     <div><label style="margin-bottom:6px">Battle size</label><div class="seg" id="seaSize"><button data-n="8" class="on">Quick 8×8</button><button data-n="10">Long 10×10</button><button data-n="12">Epic 12×12</button></div></div>
     <button class="btn" id="btnSettings">Settings</button>
     <button class="btn pri" id="btnBots">Battle bots</button>
+    <button class="btn" id="btnHot">Pass and play (one phone)</button>
     <div class="row"><button class="btn" id="btnCamp">Campaign</button><button class="btn" id="btnPuz">Daily puzzle</button><button class="btn" id="btnTut">Tutorial</button></div>
     <button class="btn pri alt" id="btnQuick">Quick match online</button>
     <div class="row"><button class="btn" id="btnHost">Host private</button><button class="btn" id="btnJoinShow">Join with code</button></div>
@@ -283,6 +285,15 @@ details ul{padding-left:18px;margin:8px 0}
     <button class="btn hide" id="btnGoogle" style="height:42px;font-size:14px">Back up account with Google</button>
     <p class="note hide" id="gNote"></p>
     <button class="btn" id="btnParent" style="height:42px;font-size:14px">Parent controls</button>
+  </div>
+</section>
+<section class="scr hide" id="hotseat">
+  <div class="card wide">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 class="logo" style="font-size:28px;text-align:left">PASS AND PLAY</h2><button class="btn" id="hotX" style="height:44px;padding:0 16px">Back</button></div>
+    <p class="note">Two to four captains share this phone. Each hides a fleet in secret, then you pass the phone around for every turn. Uses your ships-per-fleet, power-ups and sea size settings.</p>
+    <label>Captains</label><div class="seg" id="hotN"><button data-n="2" class="on">2</button><button data-n="3">3</button><button data-n="4">4</button></div>
+    <div id="hotNames" style="display:grid;gap:8px"></div>
+    <button class="btn pri" id="hotGo">Start battle</button>
   </div>
 </section>
 <section class="scr hide" id="campaign">
@@ -412,6 +423,7 @@ input,select{border-radius:6px;background:#161913;border:1px solid #474a3e}
 .emote{position:fixed;z-index:16;font-size:52px;pointer-events:none;animation:emo 2.2s ease-out forwards;filter:drop-shadow(0 4px 8px #000a)}
 .wb.abil{border-color:#d9a03a}.wb.abil em{color:#e0b04a}
 .emotes{display:flex;gap:6px;flex-wrap:wrap}.emotes .emo{flex:1 1 10%;height:44px;font-size:24px;border-radius:6px;border:1px solid #474a3e;background:linear-gradient(#3a3e33,#272a22)}
+#hotCurtain{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#2a2e26,#0b0c09);text-align:center;padding:24px}#hotCurtain.hide{display:none}#hotCurtain b{display:block;font:400 clamp(26px,8vw,40px)/1.1 'Black Ops One',sans-serif;margin-bottom:10px}#hotCurtain p{color:#aaa287;margin:0 0 22px}#hotCurtain .btn{min-width:220px}
 #clipBox{position:fixed;inset:0;z-index:16;display:grid;place-items:center;background:#000a;padding:16px}#clipBox.hide{display:none}
 #truceBar{position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 250px);display:flex;gap:8px;align-items:center;background:linear-gradient(#1f3346f2,#14202cf2);border:1px solid #8fd3e8;border-radius:6px;padding:8px 10px;white-space:nowrap}#truceBar span{font-size:15px;color:#cfeaf5;padding:0 4px}
 #replayBar{position:fixed;z-index:8;left:50%;transform:translateX(-50%);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 10px);display:flex;gap:8px;align-items:center;background:linear-gradient(#2a2e26f0,#181b15f0);border:1px solid #474a3e;border-radius:6px;padding:8px 10px;white-space:nowrap}#replayBar span{font-size:14px;color:#e0b04a;padding:0 6px}

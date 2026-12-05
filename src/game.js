@@ -1259,6 +1259,7 @@ function botBanter(G) {
 let botTimer = null;
 function afterPump() {
   updateSkip(); renderHUD(latest); if (latest && latest.puzzle) { PUZ.tick(latest); return; }
+  if (latest && latest.hot) { HOT.check(latest); return; }
   const G = latest; if (!G || G.status !== 'playing') return;
   const P = G.players[G.turn];
   const iRunBots = mode === 'local' || (mode === 'online' && NET.isHost);
@@ -1775,7 +1776,7 @@ $('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') CHAT.se
 let prepCb = null, prepCtx = null;
 function openPrep(n, pu, q, cb) { setTimeout(() => TUT.on('prep'), 400);
   prepCb = cb; prepCtx = { n, pu, q }; const p = PROF.p; META.ensureEco(p);
-  ['home', 'lobby', 'over', 'friends', 'parent', 'campaign', 'settings'].forEach((s) => $('#' + s).classList.add('hide')); $('#top').classList.add('hide'); $('#bottom').classList.add('hide');
+  ['home', 'lobby', 'over', 'friends', 'parent', 'campaign', 'settings', 'hotseat'].forEach((s) => $('#' + s).classList.add('hide')); $('#top').classList.add('hide'); $('#bottom').classList.add('hide');
   $('#prep').classList.remove('hide'); renderPrep();
 }
 function prepState() { const p = PROF.p, { n, pu } = prepCtx; const comp = p.comps[n]; const hp = comp.reduce((a, sid) => a + FR.CLASSES[FR.HULLS[sid].cls].len, 0);
@@ -1812,7 +1813,7 @@ $('#prepGo').addEventListener('click', () => { audioOn(); SFX.click(); $('#prep'
 $('#prepBack').addEventListener('click', () => { $('#prep').classList.add('hide'); if (mode === 'online') { NET.leave(); } leaveGame(); });
 
 /* ======================= SCREENS ======================= */
-function show(id) { $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends', 'parent', 'campaign', 'settings'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
+function show(id) { $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends', 'parent', 'campaign', 'settings', 'hotseat'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
   $('#top').classList.toggle('hide', !inGame); $('#bottom').classList.toggle('hide', !inGame); $('#btnMenu').classList.toggle('hide', !inGame);
   $('#btnChat').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); $('#btnPTT').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); if (id === 'home') { $('#chat').classList.add('hide'); CHAT.open = false; } }
 function myName() { return PROF.p.name || 'Captain'; }
@@ -1901,10 +1902,10 @@ $('#btnHome').addEventListener('click', leaveGame);
 $('#btnReplay').addEventListener('click', () => REPLAY.start());
 $('#btnClip').addEventListener('click', () => CLIP.show()); $('#clipShare').addEventListener('click', () => CLIP.share()); $('#clipX').addEventListener('click', () => { $('#clipVid').pause(); $('#clipBox').classList.add('hide'); }); $('#rpStop').addEventListener('click', () => { if (WATCH.on) WATCH.stop(); else REPLAY.stop(); }); $('#rpFast').addEventListener('click', () => { REPLAY.fast = !REPLAY.fast; $('#rpFast').textContent = REPLAY.fast ? 'Normal speed' : 'Fast ×3'; });
 $('#btnView').addEventListener('click', () => { show(null); viewAll(); });
-$('#btnAgain').addEventListener('click', () => { if (latest && latest.puzzle) { PUZ.start(); return; } if (mode === 'local' && latest && latest.camp != null) { const c = latest.camp, nx = latest.winner === me && c + 1 < CAMP.length && c + 1 <= campDone() ? c + 1 : c; startLocal({ camp: nx }); } else if (mode === 'local') startLocal(); else if (mode === 'online' && NET.isHost) NET.rematch(); else leaveGame(); });
+$('#btnAgain').addEventListener('click', () => { if (latest && latest.puzzle) { PUZ.start(); return; } if (latest && latest.hot) { HOT.open(); return; } if (mode === 'local' && latest && latest.camp != null) { const c = latest.camp, nx = latest.winner === me && c + 1 < CAMP.length && c + 1 <= campDone() ? c + 1 : c; startLocal({ camp: nx }); } else if (mode === 'local') startLocal(); else if (mode === 'online' && NET.isHost) NET.rematch(); else leaveGame(); });
 
 const iWon = (G) => G.winner === me || !!(G.teams && G.winTeam != null && G.teams[me] === G.winTeam);
-function finishGame(G) { if (REPLAY.on || WATCH.on) return; CLIP.finish().then((b) => { $('#btnClip').classList.toggle('hide', !b); }); if (G.puzzle) { PUZ.finish(G); setTimeout(() => { showOver(G, null); const ok = !G.players[1].alive; $('#oTitle').textContent = ok ? 'PUZZLE SOLVED' : 'OUT OF SHELLS'; $('#oSub').textContent = ok ? 'Solved in ' + G.players[0].shots + ' shells. Compare scores in Hangar > Leaderboard > Puzzle.' : 'Try again tomorrow, or practise now.'; }, 1500); return; } if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
+function finishGame(G) { if (REPLAY.on || WATCH.on) return; CLIP.finish().then((b) => { $('#btnClip').classList.toggle('hide', !b); }); if (G.hot) { HOT.on = false; setTimeout(() => { showOver(G, null); $('#oTitle').textContent = G.players[G.winner].name.toUpperCase() + ' WINS'; $('#oSub').textContent = 'Last fleet afloat. Pass-and-play games do not earn merit or gold.'; }, 1500); return; } if (G.puzzle) { PUZ.finish(G); setTimeout(() => { showOver(G, null); const ok = !G.players[1].alive; $('#oTitle').textContent = ok ? 'PUZZLE SOLVED' : 'OUT OF SHELLS'; $('#oSub').textContent = ok ? 'Solved in ' + G.players[0].shots + ' shells. Compare scores in Hangar > Leaderboard > Puzzle.' : 'Try again tomorrow, or practise now.'; }, 1500); return; } if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
     if (first) p.camp = G.camp + 1; p.gold = (p.gold | 0) + (first ? m.gold : Math.round(m.gold / 4));
     if (first && m.skin && !p.unlocked.skins.includes(m.skin)) { p.unlocked.skins.push(m.skin); setTimeout(() => toast('Campaign complete! Admiralty ensign camo unlocked', '#ffc53d', 5000), 3500); }
     PROF.save(); setTimeout(() => toast('Mission cleared: +' + (first ? m.gold : Math.round(m.gold / 4)) + ' gold', '#ffc53d', 3500), 1500); } if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
@@ -2149,6 +2150,29 @@ $('#btnFrAdd').addEventListener('click', () => FRIENDS.add($('#frCode').value));
 $('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS.add($('#frCode').value); });
 $('#btnInvJoin').addEventListener('click', () => { const c = FRIENDS.cur; if (!c) return; FRIENDS.dismiss(); NET.join(c.code); });
 $('#btnInvX').addEventListener('click', () => FRIENDS.dismiss());
+
+/* ======================= PASS AND PLAY (several captains, one phone) ======================= */
+const HOT = { on: false, names: [], cur: -1,
+  open() { audioOn(); show('hotseat'); this.render(); },
+  render() { const n = +((($$('#hotN button.on')[0] || {}).dataset || {}).n || 2), box = $('#hotNames'); const old = [...box.querySelectorAll('input')].map((i) => i.value); box.textContent = '';
+    for (let i = 0; i < n; i++) { const inp = el('input'); inp.maxLength = 14; inp.placeholder = 'Captain ' + (i + 1); inp.value = old[i] || (i === 0 ? myName() : ''); inp.style.borderLeft = '6px solid ' + FR.COLORS[i]; box.appendChild(inp); } },
+  curtain(name, color, sub) { return new Promise((res) => { $('#hcT').textContent = 'Pass the phone to ' + name; $('#hcT').style.color = color; $('#hcS').textContent = sub || 'Everyone else, look away!'; $('#hotCurtain').classList.remove('hide');
+    $('#hcGo').onclick = () => { $('#hotCurtain').classList.add('hide'); SFX.click(); res(); }; }); },
+  async start() { const names = [...$$('#hotNames input')].map((i, k) => (i.value.trim() || 'Captain ' + (k + 1)).slice(0, 14)); this.names = names; this.on = true;
+    resetBoard(); mode = 'local'; TUT.active = false; const n = fleetN, pu = puN, q = n >= 6 ? Math.max(seaQ, 10) : seaQ; const rocks = store.get('fr-reefs') !== 'off' ? FR.genRocks(q) : []; FR.setSize(q); renderRocks(rocks);
+    const kits = [['air', 'radar', 'torpedo', 'cluster'], ['air', 'radar', 'torpedo', 'cluster'], ['air', 'radar', 'torpedo', 'cluster'], ['air', 'radar', 'torpedo', 'cluster']];
+    const players = names.map((nm, i) => ({ id: 'hot' + i, bot: false, name: nm, skin: i === 0 ? PROF.p.skin : randSkin(), ships: FR.DEFAULT_COMP[n].map((sid) => ({ sid })), kit: kits[i].slice(0, pu), air: [], mods: [] }));
+    show(null);
+    for (let i = 0; i < players.length; i++) { await this.curtain(players[i].name, FR.COLORS[i], 'Time to hide your fleet. Everyone else, look away!'); me = i;
+      const fleet = await new Promise((res) => startPlacement(players, (f) => { endPlacement(); res(f); }, q)); players[i].fleet = fleet; shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); }
+    const G = FR.newGame(players, Math.random, { q, n, pu, rocks, hitAgain: store.get('fr-again') !== 'off' }); G.hot = true; G.wx = WX.pref(); G.diff = 1;
+    me = G.turn; this.cur = G.turn; await this.curtain(players[G.turn].name, FR.COLORS[G.turn], 'You fire first. Everyone else, look away!'); viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true); },
+  async check(G) { if (!G || !G.hot || G.status !== 'playing' || G.turn === this.cur) return false; this.cur = G.turn; const P = G.players[G.turn];
+    await wait(900); shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); await this.curtain(P.name, FR.COLORS[G.turn], 'Your turn. Everyone else, look away!'); me = G.turn; fullSync(G); renderHUD(G); return true; },
+};
+$('#btnHot').addEventListener('click', () => HOT.open());
+$$('#hotN button').forEach((b) => b.addEventListener('click', () => { $$('#hotN button').forEach((q) => q.classList.toggle('on', q === b)); HOT.render(); }));
+$('#hotGo').addEventListener('click', () => HOT.start()); $('#hotX').addEventListener('click', () => show('home'));
 
 /* ======================= CAMPAIGN ======================= */
 const CAMP = [
