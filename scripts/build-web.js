@@ -24,4 +24,5 @@ html = html.replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.128\.0\/example
 html = html.replace('<script src="config.js"></script>',
   '<script src="lib/firebase-app-compat.js"></script>\n<script src="lib/firebase-auth-compat.js"></script>\n<script src="lib/firebase-firestore-compat.js"></script>\n<script src="config.js"></script>');
 fs.writeFileSync(path.join(www, 'index.html'), html);
+fs.writeFileSync(path.join(www, 'version.js'), 'window.APP_VERSION = ' + (parseInt(process.env.BUILD_NUMBER, 10) || 0) + ';\nwindow.UPDATE_REPO = "Charlesori/fleet-royale";\n');
 console.log('www built:', fs.readdirSync(www).join(', '));

@@ -10,6 +10,7 @@
   "dependencies": {
     "@capacitor-community/text-to-speech": "^4.1.1",
     "@capacitor/android": "^6.2.0",
+    "@capacitor/browser": "^6.0.6",
     "@capacitor/core": "^6.2.0",
     "firebase": "^10.14.1",
     "three": "0.128.0"

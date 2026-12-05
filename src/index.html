@@ -114,6 +114,8 @@ input{font:600 18px Rajdhani,sans-serif;height:48px;border-radius:12px;border:1p
 .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.acts button{height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.05);font-size:14px}
 .slothead{margin:6px 0 0;font:400 17px 'Black Ops One',sans-serif;color:var(--dim)}
 .xpbar{height:7px;border-radius:4px;background:#1a2c44;overflow:hidden;display:block}.xpbar i{display:block;height:100%;background:linear-gradient(90deg,#ff7a2f,#ffc53d);width:0}
+.upd{display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:rgba(69,224,138,.12);border:1px solid rgba(69,224,138,.5)}.upd span{flex:1;display:grid}.upd small{color:var(--dim);font-size:14px;font-weight:500}
+.ver{text-align:center;font-size:12px;color:var(--dim);margin:0}
 .row{display:flex;gap:8px}.row>*{flex:1}
 .seg{display:flex;gap:6px}.seg button{flex:1;height:44px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
 .seg button.on{border-color:var(--acc);background:rgba(255,122,47,.18)}
@@ -152,9 +154,11 @@ details ul{padding-left:18px;margin:8px 0}
     <div class="row"><button class="btn" id="btnHost">Host private</button><button class="btn" id="btnJoinShow">Join with code</button></div>
     <div class="row hide" id="joinRow"><input id="joinCode" maxlength="5" placeholder="Game code" style="text-transform:uppercase"><button class="btn pri" id="btnJoin" style="flex:.6">Join</button></div>
     <button class="btn hide" id="btnRejoin"></button>
+    <div class="upd hide" id="upd"><span><b>New version available</b><small id="updTxt"></small></span><button class="buy" id="btnUpd">Download</button></div>
     <p class="err" id="homeErr"></p>
     <p class="note" id="netNote">Checking online play…</p>
     <p class="note" id="dailyNote"></p>
+    <p class="ver" id="ver"></p>
     <details><summary>How to play</summary><ul>
       <li>The sea is split into four zones, one per fleet. Your ships hide in yours.</li>
       <li>On your turn, pick a weapon, tap an enemy square, then press Fire. Tap the same square twice to fire fast.</li>
@@ -227,6 +231,7 @@ select{font:600 16px Rajdhani,sans-serif;height:44px;border-radius:10px;border:1
 </section>
 
 <script src="config.js"></script>
+<script src="version.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/Pass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>

@@ -1322,6 +1322,29 @@ $('#btnFair').addEventListener('click', () => { if (NET.doc) NET.write({ stock: 
 $('#btnStart').addEventListener('click', () => NET.start());
 $('#btnLeave').addEventListener('click', () => { store.del('fr-code'); leaveGame(); });
 
+/* ======================= UPDATES ======================= */
+const APPV = window.APP_VERSION | 0, NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const UPD = { url: '', n: 0,
+  async check() {
+    if (!NATIVE || !window.UPDATE_REPO) return;
+    try {
+      const r = await fetch('https://api.github.com/repos/' + window.UPDATE_REPO + '/releases?per_page=10', { headers: { Accept: 'application/vnd.github+json' } });
+      if (!r.ok) return; const list = await r.json(); let best = null;
+      for (const rel of list) { const n = parseInt(String(rel.tag_name || '').replace(/\D+/g, ''), 10); const apk = (rel.assets || []).find((x) => /\.apk$/i.test(x.name));
+        if (n && apk && (!best || n > best.n)) best = { n, url: apk.browser_download_url, notes: rel.body || '' }; }
+      if (best && best.n > APPV) { this.url = best.url; this.n = best.n; $('#updTxt').textContent = 'Beta ' + best.n + ' is ready (you have beta ' + (APPV || '?') + '). Your progress is kept.'; $('#upd').classList.remove('hide');
+        if (!this.told) { this.told = true; toast('New version available: beta ' + best.n, '#45e08a', 3500); } }
+    } catch (e) {}
+  },
+  async open() { if (!this.url) return; SFX.click();
+    try { const B = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser; if (B) { await B.open({ url: this.url }); toast('When the download finishes, tap it to install the update'); return; } } catch (e) {}
+    window.open(this.url, '_blank'); },
+};
+$('#btnUpd').addEventListener('click', () => UPD.open());
+$('#ver').textContent = NATIVE ? 'Fleet Royale beta ' + (APPV || 'dev') : 'Fleet Royale web preview';
+setTimeout(() => UPD.check(), 2500); setInterval(() => { if (mode === 'home') UPD.check(); }, 30 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && mode === 'home') UPD.check(); });
+
 /* ======================= BOOT ======================= */
 function showDemo() { const gear = META.seatGear(PROF.p); const G = { status: 'over', players: [0, 1, 2, 3].map((z) => ({ fleet: FR.randomFleet(z).map((s, j) => ({ ...s, ...FR.shipStats(j, z === 0 ? gear.ships[j] : botGear(2).ships[j]) })), skin: z === 0 ? PROF.p.skin : randSkin() })), sunk: [], shots: {}, radar: [], round: 1 };
   shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); const m0 = me; me = 0; syncShips(G); me = m0; }
