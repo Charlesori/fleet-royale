@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Fleet Royale</string>
+    <string name="title_activity_main">Fleet Royale</string>
+    <string name="package_name">com.charlesori.fleetroyale</string>
+    <string name="custom_url_scheme">com.charlesori.fleetroyale</string>
+</resources>

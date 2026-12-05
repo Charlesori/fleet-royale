@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#081424">
+<title>Fleet Royale</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a naval war-room at dusk — loud, cinematic, tactile.
+   IDEA: a captain's command console laid over a live 3D sea.
+   PICTURE: the full-screen ocean battlefield itself; the HUD frames it.
+   COLOUR and TYPE: night navy field, signal orange accent, player colours red/blue/gold/green; Black Ops One stencil + Rajdhani.
+   LAYOUT: sea fills the screen; turn banner top, weapons console bottom, panels centred. */
+:root{color-scheme:dark;--bg:#081424;--panel:rgba(8,20,36,.86);--line:rgba(160,200,255,.18);--ink:#eaf2ff;--dim:#93a7c4;--acc:#ff7a2f;--good:#45e08a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:600 16px/1.4 Rajdhani,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+.hud{position:fixed;left:0;right:0;pointer-events:none;z-index:5;padding:0 max(10px,env(safe-area-inset-left))}
+.hud>*{pointer-events:auto}
+#top{top:0;padding-top:calc(max(10px,env(safe-area-inset-top)) + 52px);display:grid;gap:8px}
+#banner{justify-self:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 18px;text-align:center;backdrop-filter:blur(6px);max-width:100%}
+#banner b{font:400 22px/1.1 'Black Ops One',sans-serif;letter-spacing:.5px;display:block}
+#banner small{color:var(--dim);font-size:14px}
+#chips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;padding:4px 9px;font-size:14px;transition:transform .2s}
+.chip.turn{transform:translateY(2px);box-shadow:0 0 0 2px var(--c),0 0 18px var(--c)}
+.chip.dead{opacity:.45;text-decoration:line-through}
+.pips{display:flex;gap:2px}.pips i{width:7px;height:10px;border-radius:2px;background:var(--c)}.pips i.x{background:#334}
+.nrg{color:var(--acc);font-size:13px}
+#corner{position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none;z-index:6}#corner>*{pointer-events:auto}
+.ib{width:44px;height:44px;border-radius:12px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center}
+.ib{position:relative}.badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:var(--acc);color:#fff;font-size:12px;display:grid;place-items:center;padding:0 5px}
+.ib svg{width:22px;height:22px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#bottom{bottom:0;padding-bottom:max(10px,env(safe-area-inset-bottom));display:grid;gap:8px;justify-items:center}
+.console{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:6px;backdrop-filter:blur(6px);max-width:100%;flex-wrap:wrap;justify-content:center}
+.wb{min-width:76px;height:52px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);display:grid;place-items:center;line-height:1;padding:4px 8px}
+.wb span{font-size:15px}.wb em{font-style:normal;font-size:12px;color:var(--acc)}
+.wb.on{background:rgba(255,122,47,.18);border-color:var(--acc);box-shadow:inset 0 0 12px rgba(255,122,47,.35)}
+.wb:disabled{opacity:.35}
+.fire{min-width:110px;height:52px;border-radius:12px;border:0;background:linear-gradient(#ff8f4a,#e2561c);font:400 20px 'Black Ops One',sans-serif;color:#fff;box-shadow:0 4px 0 #8f2f08,0 0 22px rgba(255,110,40,.5);letter-spacing:1px}
+.fire:active{transform:translateY(3px);box-shadow:0 1px 0 #8f2f08}
+@media(max-width:440px){.wb{min-width:0;flex:1}.console .fire{flex:1 1 100%}}
+.fire:disabled{filter:grayscale(1);opacity:.45;box-shadow:none}
+.views{display:flex;gap:6px}
+.vb{height:36px;padding:0 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+#toast{position:fixed;left:50%;top:34%;transform:translate(-50%,-50%);z-index:7;pointer-events:none;display:grid;gap:6px;justify-items:center;width:min(92vw,520px)}
+.t{background:rgba(5,12,22,.88);border:1px solid var(--line);border-radius:12px;padding:8px 16px;font-size:17px;text-align:center;animation:tin .25s ease-out}
+.t.big{font:400 clamp(26px,7vw,44px)/1.05 'Black Ops One',sans-serif;background:none;border:0;text-shadow:0 0 24px rgba(0,0,0,.9),0 2px 0 #000}
+@keyframes tin{from{opacity:0;transform:scale(.85)}}
+.hide{display:none!important}
+</style>
+<div id="stage"></div>
+
+<div class="hud hide" id="top"><div id="banner"><b id="bTitle">Fleet Royale</b><small id="bSub"></small></div><div id="chips"></div></div>
+<div id="corner">
+  <div style="display:flex;gap:6px"><button class="ib" id="btnSound" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="sndWave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+  <button class="ib" id="btnMusic" aria-label="Music on or off"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path id="musX" d="M3 3l18 18"/></svg></button></div>
+  <div style="display:flex;gap:6px"><button class="ib hide" id="btnChat" aria-label="Radio messages"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><b id="unread" class="badge hide">0</b></button>
+  <button class="ib hide" id="btnMenu" aria-label="Leave game"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+</div>
+<div class="hud hide" id="bottom">
+  <div class="views"><button class="vb" id="vAll">Whole sea</button><button class="vb" id="vMine">My fleet</button><button class="vb hide" id="vRot">Rotate aim</button><button class="vb hide" id="btnSkip">Skip stalled turn</button></div>
+  <div class="console" id="weapons">
+    <div id="wlist" style="display:contents"></div>
+    <button class="fire" id="btnFire" disabled>FIRE</button>
+  </div>
+  <div class="console hide" id="placebar">
+    <button class="wb" id="pRot"><span>Rotate</span><em>selected ship</em></button>
+    <button class="wb" id="pShuf"><span>Shuffle</span><em>random</em></button>
+    <button class="fire" id="pReady">READY</button>
+  </div>
+</div>
+<div id="toast"></div>
+
+<style>
+.scr{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:64px 16px 20px;background:radial-gradient(120% 80% at 50% 0%,rgba(8,20,36,.25),rgba(4,10,20,.82));overflow-y:auto}
+.card{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px;display:grid;gap:14px;backdrop-filter:blur(10px);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.logo{font:400 clamp(40px,12vw,58px)/.95 'Black Ops One',sans-serif;text-align:center;margin:0;color:#fff;text-shadow:0 0 30px rgba(255,122,47,.55),0 3px 0 #a33c0c}
+.tag{text-align:center;color:var(--dim);margin:-4px 0 4px;font-size:16px}
+label{font-size:14px;color:var(--dim);display:grid;gap:4px}
+input{font:600 18px Rajdhani,sans-serif;height:48px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);padding:0 14px;width:100%}
+.btn{height:52px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-size:18px}
+.btn.pri{background:linear-gradient(#ff8f4a,#e2561c);border:0;color:#fff;box-shadow:0 4px 0 #8f2f08;font:400 19px 'Black Ops One',sans-serif;letter-spacing:.5px}
+.btn:disabled{opacity:.4}
+.btn.pri.alt{background:linear-gradient(#3fa9ff,#1f6fd1);box-shadow:0 4px 0 #0e3c78}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.me{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.05)}
+.me .mt{flex:1;display:grid;gap:3px}.me b{font-size:16px}.me small{color:var(--dim);font-size:13px}.me .go{color:var(--acc);font-size:15px}
+.xpbar{height:7px;border-radius:4px;background:#1a2c44;overflow:hidden;display:block}.xpbar i{display:block;height:100%;background:linear-gradient(90deg,#ff7a2f,#ffc53d);width:0}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.seg{display:flex;gap:6px}.seg button{flex:1;height:44px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.seg button.on{border-color:var(--acc);background:rgba(255,122,47,.18)}
+.note{font-size:14px;color:var(--dim);font-weight:500;margin:0}
+.err{color:#ff8a7a;font-size:15px;margin:0;min-height:1em}
+.code{font:400 46px/1 'Black Ops One',sans-serif;text-align:center;letter-spacing:6px;color:var(--acc)}
+.plist{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.plist li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.05);border-left:5px solid var(--c)}
+.plist li span{flex:1}.plist li small{color:var(--dim)}
+.plist li button{height:34px;border-radius:8px;border:1px solid var(--line);background:none;padding:0 10px;font-size:14px}
+details{font-size:15px;color:var(--dim);font-weight:500}summary{cursor:pointer;color:var(--ink);font-weight:600}
+details ul{padding-left:18px;margin:8px 0}
+.stats{display:grid;gap:4px;font-size:16px}
+.merit{display:grid;gap:6px}.merit h3{margin:4px 0 0;font:400 18px 'Black Ops One',sans-serif;color:var(--acc)}
+.merit .ln{display:flex;justify-content:space-between;font-size:15px;color:var(--dim)}.merit .ln b{color:var(--ink)}
+.merit .rk{display:flex;gap:10px;align-items:center}.merit .rk div{flex:1;display:grid;gap:4px}
+.unl{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(255,197,61,.1);border:1px solid rgba(255,197,61,.4)}
+.unl canvas{width:54px;height:30px;border-radius:6px;flex:none}
+.stats div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
+</style>
+
+<section class="scr" id="home">
+  <div class="card">
+    <h1 class="logo">FLEET<br>ROYALE</h1>
+    <p class="tag">Battleship for 2–4 captains. Last fleet afloat wins.</p>
+    <button class="me" id="meCard"><span id="meIns"></span><span class="mt"><b id="meRank">Seaman Recruit</b><span class="xpbar"><i id="meXp"></i></span><small id="meNext"></small></span><span class="go">Hangar</span></button>
+    <label>Your callsign<input id="name" maxlength="14" autocomplete="off" placeholder="Captain"></label>
+    <div class="grid2">
+      <div><label style="margin-bottom:6px">Enemy fleets</label><div class="seg" id="botCount"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3" class="on">3</button></div></div>
+      <div><label style="margin-bottom:6px">Bot skill</label><div class="seg" id="botLvl"><button data-n="0">Easy</button><button data-n="1" class="on">Vet</button><button data-n="2">Adm</button></div></div>
+    </div>
+    <button class="btn pri" id="btnBots">Battle bots</button>
+    <button class="btn pri alt" id="btnQuick">Quick match online</button>
+    <div class="row"><button class="btn" id="btnHost">Host private</button><button class="btn" id="btnJoinShow">Join with code</button></div>
+    <div class="row hide" id="joinRow"><input id="joinCode" maxlength="5" placeholder="Game code" style="text-transform:uppercase"><button class="btn pri" id="btnJoin" style="flex:.6">Join</button></div>
+    <button class="btn hide" id="btnRejoin"></button>
+    <p class="err" id="homeErr"></p>
+    <p class="note" id="netNote">Checking online play…</p>
+    <p class="note" id="dailyNote"></p>
+    <details><summary>How to play</summary><ul>
+      <li>The sea is split into four zones, one per fleet. Your ships hide in yours.</li>
+      <li>On your turn, pick a weapon, tap an enemy square, then press Fire. Tap the same square twice to fire fast.</li>
+      <li>Shells are free. Every turn gives +1 energy and every hit +1 more; specials cost energy.</li>
+      <li>Choose 3 special weapons in the Hangar. Win challenges to unlock more weapons, Mk II upgrades and camo.</li>
+      <li>Earn merit for hits, sinkings, knockouts and wins to climb from Seaman Recruit to Fleet Admiral.</li>
+      <li>Sink every ship in a zone to knock that captain out. The last fleet afloat wins.</li>
+    </ul></details>
+  </div>
+</section>
+
+<section class="scr hide" id="lobby">
+  <div class="card">
+    <p class="note" style="text-align:center">Share this code with your crew</p>
+    <div class="code" id="lCode">-----</div>
+    <ul class="plist" id="lPlayers"></ul>
+    <div class="row" id="hostCtl"><button class="btn" id="btnAddBot">Add bot</button><button class="btn pri" id="btnStart">Start battle</button></div>
+    <p class="note" id="lNote"></p>
+    <button class="btn" id="btnLeave">Leave</button>
+  </div>
+</section>
+
+<section class="scr hide" id="over">
+  <div class="card">
+    <h2 class="logo" id="oTitle" style="font-size:clamp(34px,10vw,48px)">VICTORY</h2>
+    <p class="tag" id="oSub"></p>
+    <div class="stats" id="oStats"></div>
+    <div id="merit" class="merit"></div>
+    <div class="row"><button class="btn" id="btnView">View sea</button><button class="btn pri" id="btnAgain">Play again</button></div>
+    <button class="btn" id="btnHome">Main menu</button>
+  </div>
+</section>
+
+<style>
+.tabs{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:2px}.tabs button{flex:none;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:none;font-size:15px}
+.tabs button.on{border-color:var(--acc);background:rgba(255,122,47,.18)}
+.wide{width:min(560px,100%);max-height:calc(100vh - 40px);overflow-y:auto}
+.ilist{display:grid;gap:8px}
+.it{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);text-align:left;width:100%}
+.it.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}.it.lock{opacity:.55}
+.it .tx{flex:1;display:grid;gap:2px}.it .tx small{color:var(--dim);font-weight:500;font-size:14px}
+.it canvas{width:72px;height:40px;border-radius:8px;flex:none}
+.tagk{font-size:12px;padding:2px 8px;border-radius:8px;background:#ffffff14;color:var(--dim);white-space:nowrap}.tagk.ok{background:rgba(69,224,138,.18);color:var(--good)}
+.pbar{height:6px;border-radius:3px;background:#1a2c44;overflow:hidden}.pbar i{display:block;height:100%;background:var(--good)}
+.ladder .it{padding:6px 10px}.ladder .it.cur{border-color:var(--acc)}
+#chat{position:fixed;z-index:12;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 54px);width:min(380px,calc(100vw - 20px));max-height:min(70vh,560px);display:grid;grid-template-rows:auto 1fr auto auto auto;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px;backdrop-filter:blur(10px)}
+#chat header{display:flex;justify-content:space-between;align-items:center}#chat header b{font:400 18px 'Black Ops One',sans-serif}
+#msgs{overflow-y:auto;display:grid;gap:6px;align-content:start;min-height:120px}
+.m{padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.06);border-left:4px solid var(--c);font-size:15px;font-weight:500}.m b{font-weight:700}.m small{color:var(--dim);display:block;font-size:12px}
+.m.pv{background:rgba(255,197,61,.1)}.m.bc{background:rgba(255,122,47,.12)}
+.quick{display:flex;gap:6px;overflow-x:auto}.quick button{flex:none;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:none;font-size:14px}
+select{font:600 16px Rajdhani,sans-serif;height:44px;border-radius:10px;border:1px solid var(--line);background:#0c1b2e;color:var(--ink);padding:0 8px}
+</style>
+<section class="scr hide" id="hangar">
+  <div class="card wide">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 class="logo" style="font-size:30px;text-align:left">HANGAR</h2><button class="btn" id="btnHangarClose" style="height:44px;padding:0 16px">Done</button></div>
+    <div class="tabs" id="htabs"><button data-t="record" class="on">Service record</button><button data-t="arsenal">Arsenal</button><button data-t="camo">Camo</button><button data-t="daily">Daily</button><button data-t="challenges">Challenges</button><button data-t="board">Leaderboard</button></div>
+    <div id="hbody" class="ilist"></div>
+  </div>
+</section>
+<section id="chat" class="hide" aria-label="Radio">
+  <header><b>Radio</b><button class="vb" id="chatClose">Close</button></header>
+  <div id="msgs"></div>
+  <div class="quick" id="quick"></div>
+  <div class="row"><select id="chatTo" aria-label="Send to"></select></div>
+  <div class="row"><input id="chatIn" maxlength="120" placeholder="Message" autocomplete="off"><button class="btn pri" id="chatSend" style="flex:.45;height:48px">Send</button></div>
+</section>
+
+<script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="engine.js"></script>
+<script src="meta.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

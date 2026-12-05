@@ -1,0 +1,7 @@
+{
+  "appId": "com.charlesori.fleetroyale",
+  "appName": "Fleet Royale",
+  "webDir": "www",
+  "android": { "backgroundColor": "#081424" },
+  "server": { "androidScheme": "https" }
+}
