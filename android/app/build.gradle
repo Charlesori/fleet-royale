@@ -1,5 +1,7 @@
 apply plugin: 'com.android.application'
 
+def buildNum = Integer.parseInt(System.getenv("BUILD_NUMBER") ?: "1")
+
 android {
     signingConfigs {
         beta {
@@ -15,8 +17,8 @@ android {
         applicationId "com.charlesori.fleetroyale"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (System.getenv("BUILD_NUMBER") ?: "1").toInteger()
-        versionName "0.1." + (System.getenv("BUILD_NUMBER") ?: "1")
+        versionCode buildNum
+        versionName("0.1." + buildNum)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
