@@ -83,10 +83,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   </div>
 </div>
 <div id="toast"></div>
+<div id="tut" class="hide"><b id="tutT"></b><p id="tutP"></p><div class="row"><button class="vb" id="tutSkip">Skip tutorial</button><button class="buy" id="tutOk">Got it</button></div></div>
 <div id="onair" class="hide"></div>
 <style>
 body.cining #top,body.cining #bottom,body.cining #corner,body.cining #toast{opacity:0;pointer-events:none;transition:opacity .3s}
-#pcBody>div{margin-top:12px}.pcoff{display:none!important}
+#pcBody>div{margin-top:12px}
+#tut{position:fixed;z-index:13;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 150px);width:min(360px,calc(100vw - 24px));background:#0d1e33f2;border:2px solid #ffc53d;border-radius:16px;padding:14px 16px;box-shadow:0 10px 40px #000a;color:#e8f0ff}
+#tut b{font:400 20px 'Black Ops One',sans-serif;color:#ffc53d;display:block;margin-bottom:6px}#tut p{margin:0 0 10px;font-size:15px;line-height:1.45}#tut .row{display:flex;gap:8px;justify-content:space-between}
+#tut.low{top:auto;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 170px)}body.cining #tut{display:none}.pcoff{display:none!important}
 #cine{position:fixed;inset:0;z-index:9;pointer-events:none;opacity:0;transition:opacity .4s}
 #cine.on{opacity:1;pointer-events:auto}
 #cine i{position:absolute;left:0;right:0;height:0;background:#000;transition:height .5s ease}
@@ -161,6 +165,7 @@ details ul{padding-left:18px;margin:8px 0}
     <div><label style="margin-bottom:6px">Battle size</label><div class="seg" id="seaSize"><button data-n="8" class="on">Quick 8×8</button><button data-n="10">Long 10×10</button><button data-n="12">Epic 12×12</button></div></div>
     <div><label style="margin-bottom:6px">Graphics</label><div class="seg" id="gfx"><button data-n="hi">High (glow, shadows)</button><button data-n="lo">Fast (older phones)</button></div></div>
     <button class="btn pri" id="btnBots">Battle bots</button>
+    <button class="btn" id="btnTut">Tutorial: learn to play</button>
     <button class="btn pri alt" id="btnQuick">Quick match online</button>
     <div class="row"><button class="btn" id="btnHost">Host private</button><button class="btn" id="btnJoinShow">Join with code</button></div>
     <div class="row hide" id="joinRow"><input id="joinCode" maxlength="5" placeholder="Game code" style="text-transform:uppercase"><button class="btn pri" id="btnJoin" style="flex:.6">Join</button></div>

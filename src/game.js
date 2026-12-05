@@ -882,9 +882,9 @@ async function playEvents(evs, G, prev) {
       let last = ev.path[0]; for (let j = ei + 1; j < evs.length && (evs[j].t === 'hit' || evs[j].t === 'miss' || evs[j].t === 'sunk' || evs[j].t === 'elim'); j++) if (evs[j].t === 'hit' || evs[j].t === 'miss') last = [evs[j].x, evs[j].y];
       const from = cell(ev.path[0][0] - dx * 1.5, ev.path[0][1] - dy * 1.5), to = cell(last[0], last[1]); if (!SFX.at(from).sample('torpedo', { gain: 0.9 })) SFX.splash(); await torpedoRun(from, to, 0.5 + from.distanceTo(to) * 0.18); }
     else if (ev.t === 'spread') { toast('Fire spreads across the hull', '#ff7a2f', 1400); }
-    else if (ev.t === 'hit') { const c = cell(ev.x, ev.y); explode(c, 1); SFX.boom(1); addMarker(ev.x, ev.y, 'h'); if (ev.p === me) buzz([60, 40, 120]); await wait(380); }
-    else if (ev.t === 'miss') { const c = cell(ev.x, ev.y); splashFx(c); SFX.splash(); addMarker(ev.x, ev.y, 'm'); await wait(260); }
-    else if (ev.t === 'sunk') { const s = G.players[ev.p].fleet[ev.i], names = s.n || 'ship';
+    else if (ev.t === 'hit') { if (ev.by === me) setTimeout(() => TUT.on('hit'), 900); const c = cell(ev.x, ev.y); explode(c, 1); SFX.boom(1); addMarker(ev.x, ev.y, 'h'); if (ev.p === me) buzz([60, 40, 120]); await wait(380); }
+    else if (ev.t === 'miss') { if (ev.by === me) setTimeout(() => TUT.on('miss'), 700); const c = cell(ev.x, ev.y); splashFx(c); SFX.splash(); addMarker(ev.x, ev.y, 'm'); await wait(260); }
+    else if (ev.t === 'sunk') { if (ev.p !== me) setTimeout(() => TUT.on('sunk'), 6000); const s = G.players[ev.p].fleet[ev.i], names = s.n || 'ship';
       const final = evs.some((e) => e.t === 'elim' && e.p === ev.p);
       syncShips({ ...G, status: 'playing' }, true); const mesh = shipMeshes.get(ev.p + '-' + ev.i); const ctr = shipCenter(s);
       SFX.at(null).groan(); crewAbandon(mesh); oilSlick(ctr); buzz(ev.p === me ? [200, 80, 300] : 60);
@@ -942,6 +942,7 @@ Object.assign(HINT, { 'p:seahawk': 'Tap the centre of a 5×5 sweep', 'p:dauntles
 function renderHUD(G) {
   if (!G) return;
   const myTurn = myTurnNow(G); const P = G.players[G.turn];
+  if (TUT.active && G.status === 'playing') { if (myTurn) { const e = (G.players[me] || {}).energy || 0; if (TUT.seen.has('turn') && e >= 3 && (G.players[me].kit || []).length) TUT.on('energy'); TUT.on('turn'); } if (G.round >= 4) TUT.on('radio'); }
   $('#bTitle').textContent = G.status === 'over' ? (G.winner === me ? 'Victory' : G.players[G.winner].name + ' wins') : myTurn ? 'Your turn' : P.name + ' is aiming';
   $('#bTitle').style.color = G.status === 'over' ? FR.COLORS[G.winner] : FR.COLORS[G.turn];
   $('#bSub').textContent = G.players[me] && !G.players[me].alive && G.status === 'playing' ? 'You are out — spectating' : myTurn ? HINT[UI.weapon] : 'Round ' + G.round;
@@ -1049,7 +1050,7 @@ function afterPump() {
 
 /* ======================= PLACEMENT ======================= */
 let placing = null;
-function startPlacement(players, onReady, q) {
+function startPlacement(players, onReady, q) { setTimeout(() => TUT.on('place'), 600);
   setBoard(q || 8);
   const gear0 = (players[me] && players[me].ships) || FR.DEFAULT_COMP[4].map((sid) => ({ sid }));
   placing = { fleet: FR.randomFleet(me, FR.lensOf(gear0)), sel: -1, onReady, gear: gear0 };
@@ -1359,7 +1360,7 @@ $('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') CHAT.se
 
 /* ======================= FLEET ORDERS (pre-battle) ======================= */
 let prepCb = null, prepCtx = null;
-function openPrep(n, pu, q, cb) {
+function openPrep(n, pu, q, cb) { setTimeout(() => TUT.on('prep'), 400);
   prepCb = cb; prepCtx = { n, pu, q }; const p = PROF.p; META.ensureEco(p);
   ['home', 'lobby', 'over', 'friends', 'parent'].forEach((s) => $('#' + s).classList.add('hide')); $('#top').classList.add('hide'); $('#bottom').classList.add('hide');
   $('#prep').classList.remove('hide'); renderPrep();
@@ -1443,17 +1444,17 @@ function botGear(lvl, n = 4, pu = 3) {
 }
 function botPlayer(i, name, lvl, n = 4, pu = 3) { return { id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), rank: 0, ...botGear(lvl, n, pu) }; }
 
-function startLocal() {
+function startLocal(tut) { if (tut !== true) { if (!PROF.p.tutDone && !((PROF.p.stats || {}).games > 0)) { TUT.active = true; TUT.seen = new Set(); } else TUT.active = false; }
   if (PC.timeUp()) { toast('Daily play time is used up. See you tomorrow, Captain!', '#ffd23f', 4000); return; }
   audioOn(); resetBoard(); mode = 'local'; me = 0;
   const names = [...BOTNAMES].sort(() => Math.random() - 0.5);
-  const n = fleetN, pu = puN, q = n >= 6 ? Math.max(seaQ, 10) : seaQ;
+  const T = TUT.active, n = T ? 3 : fleetN, pu = T ? 2 : puN, q = T ? 8 : n >= 6 ? Math.max(seaQ, 10) : seaQ, nb = T ? 1 : botN, lvl = T ? 0 : botLvl;
   openPrep(n, pu, q, () => {
   const si = PROF.seatInfo(n, pu);
-  const players = [{ id: 'you', bot: false, ...si, name: myName() }, ...Array.from({ length: botN }, (_, i) => botPlayer(i + 1, names[i], botLvl, n, pu))];
+  const players = [{ id: 'you', bot: false, ...si, name: myName() }, ...Array.from({ length: nb }, (_, i) => botPlayer(i + 1, names[i], lvl, n, pu))];
   show(null);
-  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu }); G.diff = botLvl; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
-    setTimeout(() => { const s = 1 + Math.floor(Math.random() * botN); botSay(s, botP(players[s].name).start); }, 1500); }, q);
+  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu }); G.diff = lvl; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
+    setTimeout(() => { const s = 1 + Math.floor(Math.random() * nb); botSay(s, botP(players[s].name).start); }, 1500); }, q);
   });
 }
 $('#btnBots').addEventListener('click', startLocal);
@@ -1464,7 +1465,7 @@ $('#btnHome').addEventListener('click', leaveGame);
 $('#btnView').addEventListener('click', () => { show(null); viewAll(); });
 $('#btnAgain').addEventListener('click', () => { if (mode === 'local') startLocal(); else if (mode === 'online' && NET.isHost) NET.rematch(); else leaveGame(); });
 
-function finishGame(G) {
+function finishGame(G) { if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
   const P = G.players[me]; let rep = null;
   if (P && !P.bot) { const mult = mode === 'local' ? [0.7, 1, 1.3][G.diff == null ? 1 : G.diff] : 1;
     const r = META.recordGame(PROF.p, G, me, mode === 'online', mult); if (!r.dup) { PROF.p = r.p; PROF.save(); rep = r; } }
@@ -1700,6 +1701,32 @@ $('#btnFrAdd').addEventListener('click', () => FRIENDS.add($('#frCode').value));
 $('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS.add($('#frCode').value); });
 $('#btnInvJoin').addEventListener('click', () => { const c = FRIENDS.cur; if (!c) return; FRIENDS.dismiss(); NET.join(c.code); });
 $('#btnInvX').addEventListener('click', () => FRIENDS.dismiss());
+
+/* ======================= GUIDED TUTORIAL ======================= */
+const TUT = {
+  active: false, seen: new Set(), shots: 0,
+  steps: {
+    prep: ['Fleet Orders', 'Choose which ships sail with you. Bigger ships are harder to sink but use more hull points. Below, pick your power-ups: each one only works while the ship that carries it is still afloat. Press the button at the bottom when you are happy.', false],
+    place: ['Hide your fleet', 'Your ships are in your own zone. Tap a ship to pick it, then tap the water to move it there. Rotate turns it, Shuffle places all ships at random. Press READY when done.', true],
+    turn: ['Your turn: fire!', 'Tap a square in an enemy zone (the other colour), then press FIRE. Tap the same square twice to fire fast. Pinch to zoom and drag to look around.', true],
+    miss: ['Splash, a miss', 'White marks show misses. Keep searching. Every turn gives you +1 energy, and every hit another +1.', true],
+    hit: ['Direct hit!', 'Fire marks show hits. Ships are straight lines, so shoot next to a hit to find the rest of the ship.', true],
+    energy: ['Power-ups ready', 'You have energy now. The buttons next to Shell are your power-ups. Choose one, then aim and fire. If the ship that carries it sinks, that power-up is lost.', true],
+    sunk: ['Ship sunk!', 'Sink every ship in a fleet to knock that captain out. The last fleet afloat wins the battle.', true],
+    radio: ['Radio', 'The speech button opens the radio. Send quick phrases to everyone or one captain. Hold the microphone button to talk.', false],
+    end: ['Tutorial complete', 'Well done, Captain! You earn merit and gold after every battle. Spend gold in the Hangar on ships, power-ups, planes and camo.', false],
+  },
+  start() { this.active = true; this.seen = new Set(); this.shots = 0; startLocal(true); },
+  on(k) { if (!this.active || this.seen.has(k) || !this.steps[k]) return; this.seen.add(k); const [t, p, low] = this.steps[k];
+    $('#tutT').textContent = t; $('#tutP').textContent = p; $('#tut').classList.toggle('low', false); $('#tut').classList.toggle('low', !low && k !== 'prep'); $('#tut').classList.remove('hide'); SFX.notes([660, 880], 'triangle', 0.06, 0.1);
+    if (k === 'end') this.finish(); },
+  hide() { $('#tut').classList.add('hide'); },
+  finish() { this.active = false; PROF.p.tutDone = true; PROF.save(); },
+  stop() { this.hide(); this.finish(); },
+};
+$('#tutOk').addEventListener('click', () => TUT.hide());
+$('#tutSkip').addEventListener('click', () => TUT.stop());
+$('#btnTut').addEventListener('click', () => TUT.start());
 
 /* ======================= GOOGLE ACCOUNT BACKUP ======================= */
 const GACC = {
