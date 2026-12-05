@@ -145,16 +145,33 @@ const SFX = {
   win() { this.notes([392, 523, 659, 784, 1046]); setTimeout(() => this.notes([523, 659, 784], 'triangle', 0, 0.12), 750); },
   lose() { this.notes([392, 330, 262, 196], 'sawtooth', 0.22, 0.1); },
   turn() { this.notes([660, 990], 'sine', 0.09, 0.12); },
-  radio() { if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+  radio() { if (this.sample('crackle', { gain: 0.7, wet: 0 })) return; if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
     const n = this.src(), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.6;
     this.env(g, t, 0.01, 0.25, 0.32); n.connect(f); f.connect(g); this.out(g, 0); n.start(t, Math.random()); n.stop(t + 0.4);
     const o = c.createOscillator(), g2 = c.createGain(); o.type = 'square'; o.frequency.value = 1250; this.env(g2, t + 0.33, 0.005, 0.05, 0.08); o.connect(g2); this.out(g2, 0); o.start(t + 0.33); o.stop(t + 0.45); },
   zap() { if (!this.ok()) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain();
     o.type = 'sawtooth'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(2400, t + 0.6); l.frequency.value = 38; lg.gain.value = 300; l.connect(lg); lg.connect(o.frequency);
     this.env(g, t, 0.01, 0.18, 0.8); o.connect(g); this.out(g, 0.4); o.start(t); l.start(t); o.stop(t + 0.9); l.stop(t + 0.9); },
-  speak(text) { if (!this.on) return; try { const T = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
-      if (T) { T.stop().catch(() => {}); T.speak({ text, lang: 'en-GB', rate: 1.0, pitch: 0.9, volume: 1.0, category: 'ambient' }).catch(() => {}); return; } } catch (e) {}
-    try { if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.pitch = 0.85; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} },
+  // Typed messages are read by the most natural male English voice on the device, framed by radio squelch.
+  voiceIdx: null, async pickVoice() {
+    const pref = ['en-gb-x-rjs', 'en-gb-x-gbd', 'en-us-x-iom', 'en-us-x-tpd', 'en-us-x-iol', 'en-au-x-aub', 'en-gb-x-gbb', 'en-in-x-ene', 'male', 'daniel', 'george', 'guy', 'ryan', 'david', 'mark'];
+    const T = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
+    let list = [];
+    try { if (T) list = ((await T.getSupportedVoices()) || {}).voices || []; else if (window.speechSynthesis) list = speechSynthesis.getVoices(); } catch (e) {}
+    const score = (v) => { const n = ((v.voiceURI || '') + ' ' + (v.name || '')).toLowerCase(), l = (v.lang || '').toLowerCase(); if (!l.startsWith('en')) return -1;
+      const i = pref.findIndex((p) => n.includes(p)); return (i >= 0 ? 100 - i : 0) + (n.includes('network') ? 5 : 0) + (l === 'en-gb' || l === 'en_gb' ? 2 : 0); };
+    let best = -1, bi = null; list.forEach((v, i) => { const s = score(v); if (s > best) { best = s; bi = i; } });
+    this.voiceIdx = bi; this.voiceList = list; return bi;
+  },
+  async speak(text) {
+    if (!this.on) return; if (this.voiceIdx === null) await this.pickVoice();
+    this.sample('crackle', { gain: 0.6, wet: 0 }) || this.radio(); await wait(280);
+    try { const T = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
+      if (T) { await T.speak({ text, lang: 'en-GB', rate: 0.95, pitch: 0.82, volume: 1.0, category: 'playback', ...(this.voiceIdx != null ? { voice: this.voiceIdx } : {}) }); }
+      else if (window.speechSynthesis) { await new Promise((r) => { const u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.pitch = 0.8; const v = this.voiceList && this.voiceList[this.voiceIdx]; if (v) u.voice = v; u.onend = r; u.onerror = r; speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(r, 12000); }); }
+    } catch (e) {}
+    if (this.ctx) { const e = this.ctx.currentTime; this.tone(e, 'sine', 1200, 1200, 0, 0.003, 0.1, 0.07, 0); this.tone(e + 0.1, 'sine', 900, 900, 0, 0.003, 0.1, 0.08, 0); }
+  },
   setOn(v) { this.on = v; store.set('fr-sound', v ? 'on' : 'off'); if (this.master) this.master.gain.value = v ? 0.9 : 0; },
 };
 const MUSIC = {
@@ -708,6 +725,7 @@ function updateCrew(dt) {
     if (c.state === 'air') { c.v.y -= 9.8 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.z += c.spin * dt;
       if (c.m.position.y < 0) { c.state = 'swim'; c.m.rotation.set(0, Math.random() * 6, 0); for (let j = 0; j < 8; j++) SMOKE.spawn(3, c.m.position.clone().setY(0.05), V(rand(-.4, .4), rand(1, 2.2), rand(-.4, .4)), 0.6, 0.09);
         if (performance.now() - lastCrewSplash > 180) { lastCrewSplash = performance.now(); SFX.at(c.m.position).splashSmall(); }
+        if (Math.random() < 0.18) SFX.at(c.m.position).sample('scream', { gain: 0.25, wet: 0.5 });
         if (c.ring) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 6, 14), ringMat); r.rotation.x = Math.PI / 2; r.position.y = 0.06; c.m.add(r); }
         c.drift = V(rand(-0.15, 0.15), 0, rand(-0.15, 0.15)); }
       continue; }
@@ -766,7 +784,7 @@ async function playEvents(evs, G, prev) {
       const cs = ev.cells.length ? ev.cells : [[ev.x, ev.y]]; await Promise.all(cs.slice(0, 5).map(([x, y], i) => wait(i * 140).then(() => { const to = cell(x, y); to.y = 0.15; const from = to.clone().add(V(rand(-6, 6), 14, rand(-6, 6))); return fly(from, to, 0.9, 0.5); }))); }
     else if (ev.t === 'torpedo') { toast(nm(ev.by) + ' fires a torpedo'); const [dx, dy] = { e: [1, 0], w: [-1, 0], s: [0, 1], n: [0, -1] }[ev.dir] || [1, 0];
       let last = ev.path[0]; for (let j = ei + 1; j < evs.length && (evs[j].t === 'hit' || evs[j].t === 'miss' || evs[j].t === 'sunk' || evs[j].t === 'elim'); j++) if (evs[j].t === 'hit' || evs[j].t === 'miss') last = [evs[j].x, evs[j].y];
-      const from = cell(ev.path[0][0] - dx * 1.5, ev.path[0][1] - dy * 1.5), to = cell(last[0], last[1]); SFX.splash(); await torpedoRun(from, to, 0.5 + from.distanceTo(to) * 0.18); }
+      const from = cell(ev.path[0][0] - dx * 1.5, ev.path[0][1] - dy * 1.5), to = cell(last[0], last[1]); if (!SFX.at(from).sample('torpedo', { gain: 0.9 })) SFX.splash(); await torpedoRun(from, to, 0.5 + from.distanceTo(to) * 0.18); }
     else if (ev.t === 'spread') { toast('Fire spreads across the hull', '#ff7a2f', 1400); }
     else if (ev.t === 'hit') { const c = cell(ev.x, ev.y); explode(c, 1); SFX.boom(1); addMarker(ev.x, ev.y, 'h'); if (ev.p === me) buzz([60, 40, 120]); await wait(380); }
     else if (ev.t === 'miss') { const c = cell(ev.x, ev.y); splashFx(c); SFX.splash(); addMarker(ev.x, ev.y, 'm'); await wait(260); }
@@ -1105,7 +1123,7 @@ const CHAT = {
     if (announce && m.from !== myId()) { const pv = m.to !== 'all'; if (!this.open) { this.unread++; this.badge(); }
       if (m.voice) { toast((pv ? 'Private radio from ' : 'Radio: ') + m.name, pv ? '#ffd23f' : '#45e08a', 2500); RADIOFX.enqueue(m); }
       else { SFX.radio(); toast((pv ? 'Private from ' : '') + m.name + ': ' + m.text, pv ? '#ffd23f' : false, 3500);
-        if (store.get('fr-tts') === 'on') setTimeout(() => SFX.speak(m.name + '. ' + m.text), 350); } }
+        if (store.get('fr-tts') !== 'off') RADIOFX.enqueueTTS(m.name + ' says: ' + m.text); } }
     this.render(); },
   render() { const box = $('#msgs'); box.textContent = '';
     if (!this.list.length) box.appendChild(el('p', 'note', 'Radio is quiet. Hold the Talk button to send your voice to everyone or to one captain.'));
@@ -1137,15 +1155,16 @@ const CHAT = {
 const RADIOFX = {
   q: [], busy: false,
   enqueue(m, force) { if (!SFX.ctx) return; this.q.push(m); this.next(); },
+  enqueueTTS(text) { this.q.push({ tts: text }); this.next(); },
   async next() { if (this.busy || !this.q.length) return; this.busy = true; const m = this.q.shift();
-    try { await this.play(m); } catch (e) { toast('Could not play that radio message'); }
+    try { if (m.tts) await SFX.speak(m.tts); else await this.play(m); } catch (e) { toast('Could not play that radio message'); }
     this.busy = false; this.next(); },
   async play(m) {
     const c = SFX.ctx; if (!c) return; const bin = atob(m.voice); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     const buf = await new Promise((res, rej) => c.decodeAudioData(u8.buffer, res, rej));
     const t = c.currentTime + 0.25;
     // squelch open: static burst + click
-    SFX.panV = 0; SFX.layer(t - 0.22, 'white', 'bandpass', 2200, 2200, 0, 0.005, 0.35, 0.18, 0.8, 0); SFX.tone(t - 0.05, 'square', 1450, 1450, 0, 0.002, 0.08, 0.05, 0);
+    SFX.panV = 0; if (!SFX.sample('crackle', { gain: 0.6, wet: 0, dur: 0.35 })) SFX.layer(t - 0.22, 'white', 'bandpass', 2200, 2200, 0, 0.005, 0.35, 0.18, 0.8, 0); SFX.tone(t - 0.05, 'square', 1450, 1450, 0, 0.002, 0.08, 0.05, 0);
     const src = c.createBufferSource(); src.buffer = buf;
     const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; hp.Q.value = 0.8;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2900; lp.Q.value = 0.9;
@@ -1532,5 +1551,5 @@ Object.assign(camGoal, { r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); Object.assig
 renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); })();
-window.__fr = { get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT };
+window.__fr = { get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT };
 }
