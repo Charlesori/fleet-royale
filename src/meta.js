@@ -175,6 +175,7 @@
     // Gold
     const gl = [];
     let gold = 60 + P.hits * 6 + st.sinks * 20 + st.kills * 60 + outlasted * 25 + (won ? 150 + 50 * opp : 0);
+    gold += (st.bounties | 0) * 75 + (st.crates | 0) * 20;
     gl.push(['Battle pay', gold]);
     if (mult !== 1) { const e = Math.round(gold * (mult - 1)); gold += e; gl.push([mult > 1 ? 'Bonus ×' + mult : 'Easy bots ×' + mult, e]); }
     if (has('lucky')) { const e = Math.round(gold * 0.15); gold += e; gl.push(['Lucky doubloon +15%', e]); }

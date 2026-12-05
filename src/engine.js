@@ -3,7 +3,15 @@
   let N = 16, Q = 8;
   const SIZES = { quick: 8, long: 10, epic: 12 };
   function setSize(q) { Q = q === 10 || q === 12 ? q : 8; N = Q * 2; }
-  const useG = (G) => setSize((G && G.q) || 8);
+  let ROCKS = new Set();
+  const setRocks = (list) => { ROCKS = new Set((list || []).map(([x, y]) => x + ',' + y)); };
+  const isRock = (x, y) => ROCKS.has(x + ',' + y);
+  const useG = (G) => { setSize((G && G.q) || 8); setRocks((G && G.rocks) || []); };
+  // Reefs and islets: a few blocked squares per zone, mirrored so every zone gets the same layout.
+  function genRocks(q, rnd = Math.random) { const per = q >= 12 ? 4 : q >= 10 ? 3 : 2, out = [], base = [];
+    while (base.length < per) { const x = 1 + Math.floor(rnd() * (q - 2)), y = 1 + Math.floor(rnd() * (q - 2)); if (!base.some(([a, b]) => Math.abs(a - x) < 2 && Math.abs(b - y) < 2)) base.push([x, y]); }
+    for (let z = 0; z < 4; z++) { const ox = (z & 1) * q, oy = (z >> 1) * q; base.forEach(([x, y]) => out.push([ox + ((z & 1) ? q - 1 - x : x), oy + ((z >> 1) ? q - 1 - y : y)])); }
+    return out; }
   // Ship classes: length = hit points. A fleet is 3–6 ships of any classes within a hull-point budget.
   const CLASSES = {
     carrier: { n: 'Carrier', len: 5, d: 'Launches airstrikes and all aircraft.' },
@@ -126,7 +134,7 @@
   function canPlace(fleet, z, cells, ignore, touch) {
     const taken = new Set();
     fleet.forEach((s, i) => { if (i === ignore) return; s.cells.forEach(([a, b]) => { if (touch) taken.add(key(a, b)); else for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) taken.add(key(a + dx, b + dy)); }); });
-    return cells.every(([x, y]) => inBoard(x, y) && zoneOf(x, y) === z && !taken.has(key(x, y)));
+    return cells.every(([x, y]) => inBoard(x, y) && zoneOf(x, y) === z && !taken.has(key(x, y)) && !isRock(x, y));
   }
   const lensOf = (comp) => (comp || DEFAULT_COMP[4]).map((u) => CLASSES[HULLS[typeof u === 'string' ? u : u.sid] ? HULLS[typeof u === 'string' ? u : u.sid].cls : 'patrol'].len);
   // lens: array of ship lengths (default the standard 4-ship fleet)
@@ -174,14 +182,14 @@
     const [ox, oy] = origin(z); const bad = new Set();
     P.fleet.forEach((s) => s.cells.forEach(([a, b]) => { for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) bad.add(key(a + dx, b + dy)); }));
     (P.mines || []).concat(P.decoys || []).forEach(([a, b]) => bad.add(key(a, b)));
-    const c = []; for (let x = ox; x < ox + Q; x++) for (let y = oy; y < oy + Q; y++) if (!bad.has(key(x, y))) c.push([x, y]);
+    const c = []; for (let x = ox; x < ox + Q; x++) for (let y = oy; y < oy + Q; y++) if (!bad.has(key(x, y)) && !isRock(x, y)) c.push([x, y]);
     for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
     return c;
   }
 
   // players: [{id,name,bot,fleet,kit,mk,skin,rank,lvl,ships,mods}] — index = seat = zone. opts.stock strips purchased gear.
   function newGame(players, rnd = Math.random, opts = {}) {
-    setSize(opts.q || 8); const nShips = Math.max(3, Math.min(6, opts.n | 0 || 4)), pu = opts.pu === 0 ? 0 : Math.max(1, Math.min(4, opts.pu | 0 || 3));
+    setSize(opts.q || 8); setRocks(opts.rocks || []); const nShips = Math.max(3, Math.min(6, opts.n | 0 || 4)), pu = opts.pu === 0 ? 0 : Math.max(1, Math.min(4, opts.pu | 0 || 3));
     const ps = players.map((p, i) => {
       let comp = cleanComp(p.ships, nShips); if (opts.stock) comp = comp.map((u) => ({ sid: STD_OF[HULLS[u.sid].cls] }));
       const lens = lensOf(comp); const fleet0 = validFleet(p.fleet, i, lens) ? p.fleet : randomFleet(i, lens, rnd);
@@ -201,7 +209,7 @@
     const G = {
       v: 4, q: Q, n: nShips, pu, gid: Math.floor(rnd() * 1e9).toString(36) + Date.now().toString(36), status: 'playing', players: ps, stock: !!opts.stock,
       turn: Math.floor(rnd() * ps.length), round: 1, shots: {}, radar: [], intel: [], sunk: [], out: [],
-      winner: null, seq: 0, last: [], log: [], turnAt: Date.now(),
+      winner: null, seq: 0, last: [], log: [], turnAt: Date.now(), rocks: (opts.rocks || []).slice(), crates: [], bounty: -1,
     };
     ps.forEach((P, i) => { if (!hasMod(P, 'sonar')) return;
       ps.forEach((Q2, z) => { if (z === i) return; const c = []; Q2.fleet.forEach((s) => { if (s.stealth < 1) s.cells.forEach((xy) => c.push(xy)); });
@@ -213,7 +221,7 @@
   const shipHit = (G, cells) => cells.every(([x, y]) => isHit(G, x, y));
   const isSunk = (G, p, i) => G.sunk.some((s) => s.p === p && s.i === i);
   const enemyZone = (G, me, z) => z !== me && z < G.players.length && G.players[z].alive;
-  const targetable = (G, me, x, y) => inBoard(x, y) && enemyZone(G, me, zoneOf(x, y)) && !G.shots[key(x, y)];
+  const targetable = (G, me, x, y) => inBoard(x, y) && enemyZone(G, me, zoneOf(x, y)) && !G.shots[key(x, y)] && !isRock(x, y);
   function shipAt(G, x, y) {
     const z = zoneOf(x, y); const p = G.players[z]; if (!p) return null;
     for (let i = 0; i < p.fleet.length; i++) if (p.fleet[i].cells.some(([a, b]) => a === x && b === y)) return { p: z, i };
@@ -222,7 +230,10 @@
   function nextTurn(G, ev) {
     const n = G.players.length; let t = G.turn;
     for (let i = 0; i < n; i++) { t = (t + 1) % n; if (G.players[t].alive) break; }
-    if (t <= G.turn) G.round++;
+    if (t <= G.turn) { G.round++;
+      if (G.crates && G.round % 3 === 0 && G.crates.length < 2) { const zs = G.players.map((p, i) => i).filter((i) => G.players[i].alive); const z = zs[Math.floor(Math.random() * zs.length)], [ox, oy] = origin(z), open = [];
+        for (let x = ox; x < ox + Q; x++) for (let y = oy; y < oy + Q; y++) if (!G.shots[key(x, y)] && !isRock(x, y) && !shipAt(G, x, y) && !G.crates.some(([a, b]) => a === x && b === y)) open.push([x, y]);
+        if (open.length) { const c = open[Math.floor(Math.random() * open.length)]; G.crates.push(c); ev.push({ t: 'crate', x: c[0], y: c[1], p: z }); } } }
     G.turn = t;
     const P = G.players[t];
     P.energy = Math.min(maxEnergy(P), P.energy + 1 + (afloat(P, 'command') ? 1 : 0));
@@ -244,6 +255,8 @@
     const k = key(x, y), z = zoneOf(x, y), owner = G.players[z];
     if (!res) {
       G.shots[k] = { r: 'm', by: me }; ev.push({ t: 'miss', x, y, by: me });
+      const ci = (G.crates || []).findIndex(([a, b]) => a === x && b === y);
+      if (ci >= 0) { G.crates.splice(ci, 1); P.energy = Math.min(maxEnergy(P) + 2, P.energy + 3); P.st.crates = (P.st.crates || 0) + 1; ev.push({ t: 'salvage', x, y, by: me }); }
       const mi = owner.mines.findIndex(([a, b]) => a === x && b === y);
       if (mi >= 0) { owner.mines.splice(mi, 1); const lost = Math.min(2, P.energy); P.energy -= lost; ev.push({ t: 'mine', x, y, by: me, p: z, lost }); }
       const di = owner.decoys.findIndex(([a, b]) => a === x && b === y);
@@ -262,6 +275,9 @@
       if (ship.cls === 'carrier') P.st.carriers++;
       if (hasMod(P, 'salvage')) P.energy = Math.min(maxEnergy(P), P.energy + 2);
       ev.push({ t: 'sunk', p: res.p, i: res.i, by: me, k: ship.k, n: ship.n, cls: ship.cls });
+      if (G.bounty === res.p && me !== res.p) { P.energy = Math.min(maxEnergy(P) + 2, P.energy + 3); P.st.bounties = (P.st.bounties || 0) + 1; ev.push({ t: 'bountyclaim', by: me, p: res.p }); }
+      if (G.bounty != null) { const al = G.players.map((Q2, i) => ({ i, n: Q2.alive ? Q2.st.sinks : -1 })).sort((a, b) => b.n - a.n);
+        if (al[0].n >= 2 && (al.length < 2 || al[0].n > al[1].n) && al[0].i !== G.bounty) { G.bounty = al[0].i; ev.push({ t: 'bounty', p: al[0].i, n: al[0].n }); } }
       const lostPU = [...victim.kit, ...(victim.air || []).map((a) => 'p:' + a.id)].filter((w) => { const r = reqFor(w); return r && r.includes(ship.cls) && !victim.fleet.some((s) => !s.down && r.includes(s.cls)); });
       if (lostPU.length && victim.fleet.some((s) => !s.down)) ev.push({ t: 'lostpu', p: res.p, cls: ship.cls, list: lostPU });
       G.log.push(P.name + ' sank ' + victim.name + "'s " + ship.n);
@@ -380,7 +396,7 @@
       cells.forEach(([a2, b2]) => strike(G, me, a2, b2, ev, w));
     } else if (w === 'torpedo') {
       const path = areaCells(w, x, y, dir); ev.push({ t: 'torpedo', by: me, x, y, dir, path });
-      for (const [a2, b2] of path) { if (G.shots[key(a2, b2)]) continue; if (strike(G, me, a2, b2, ev, w)) break; }
+      for (const [a2, b2] of path) { if (isRock(a2, b2)) { ev.push({ t: 'reef', x: a2, y: b2, by: me }); break; } if (G.shots[key(a2, b2)]) continue; if (strike(G, me, a2, b2, ev, w)) break; }
     } else if (w === 'radar') {
       let n = 0;
       areaCells('radar', x, y).forEach(([a2, b2]) => {
@@ -405,7 +421,7 @@
     for (const r of G._retal || []) {
       const O = G.players[r.owner], T = G.players[r.at]; if (!O.alive || !T.alive) continue;
       const [ox, oy] = origin(r.at); const open = [];
-      for (let a2 = ox; a2 < ox + Q; a2++) for (let b2 = oy; b2 < oy + Q; b2++) if (!G.shots[key(a2, b2)]) open.push([a2, b2]);
+      for (let a2 = ox; a2 < ox + Q; a2++) for (let b2 = oy; b2 < oy + Q; b2++) if (!G.shots[key(a2, b2)] && !isRock(a2, b2)) open.push([a2, b2]);
       if (!open.length) continue; const c = open[Math.floor(Math.random() * open.length)];
       ev.push({ t: 'shell', by: r.owner, x: c[0], y: c[1], retal: true }); strike(G, r.owner, c[0], c[1], ev, 'retal', true);
     }
@@ -427,6 +443,12 @@
 
   // ---------- Bot AI ----------
   function botMove(G, me, rnd = Math.random) {
+    const a = botMove0(G, me, rnd); if (!a || a.type === 'skip' || a.type === 'sortie') return a;
+    if (!check(G, me, a.type, a.x, a.y, a.dir)) return a;
+    const open = []; for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (targetable(G, me, x, y)) open.push([x, y]);
+    if (!open.length) return { type: 'skip', by: me }; const c = open[Math.floor(rnd() * open.length)]; return { type: 'fire', by: me, x: c[0], y: c[1] };
+  }
+  function botMove0(G, me, rnd = Math.random) {
     useG(G);
     const P = G.players[me];
     const can = (w) => (w === 'fire' || P.kit.includes(w)) && P.energy >= costOf(P, w) && hasReq(P, w);
@@ -480,7 +502,7 @@
     return { type: 'fire', by: me, x: c[0], y: c[1] };
   }
 
-  const api = { CLASSES, CLS, REQ, reqFor, reqText, hasReq, capFor, DEFAULT_COMP, STD_OF, cleanComp, lensOf, AIRCRAFT, planeCd, cleanAir, SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
+  const api = { genRocks, setRocks, isRock, CLASSES, CLS, REQ, reqFor, reqText, hasReq, capFor, DEFAULT_COMP, STD_OF, cleanComp, lensOf, AIRCRAFT, planeCd, cleanAir, SIZES, setSize, useG, SHIPS, COLORS, WEAPONS, SPECIALS, DEFAULT_KIT, HULLS, STD, MODULES, key, zoneOf, origin, inBoard, shipCells, canPlace,
     randomFleet, validFleet, newGame, act, check, botMove, targetable, shipAt, lineCells, areaCells, shipHit, costOf, isSunk, cleanKit, shipStats, maxEnergy, cleanMods };
   Object.defineProperty(api, 'N', { get: () => N }); Object.defineProperty(api, 'Q', { get: () => Q });
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FR = api;

@@ -473,6 +473,17 @@ function buildShip(k, len, color, skin, style) {
   g.traverse((o) => { if (o.isMesh) { o.userData.baseMat = o.material; if (o !== foam && !(o.material && o.material.isMeshBasicMaterial)) o.castShadow = true; } });
   return g;
 }
+const DMGM = { char: new THREE.MeshBasicMaterial({ color: 0x0b0a08, transparent: true, opacity: 0.85, depthWrite: false }), shard: new THREE.MeshStandardMaterial({ color: 0x23201c, roughness: 1, flatShading: true }), ember: new THREE.MeshBasicMaterial({ color: 0xff6a1a }) };
+function applyDamage(g, G, s) {
+  const n = s.cells.length, hits = []; s.cells.forEach(([x, y], j) => { const sh = G.shots[FR.key(x, y)]; if (sh && sh.r === 'h') hits.push(j); });
+  const sig = hits.join(','); if (g.userData.dmgSig === sig) return; g.userData.dmgSig = sig;
+  if (g.userData.dmgG) g.remove(g.userData.dmgG); const d = new THREE.Group(); g.userData.dmgG = d; g.add(d); g.userData.smokes = []; g.userData.dmg = hits.length / n;
+  hits.forEach((j) => { const lx = (n - 1) / 2 - j, top = 0.2;
+    const ch = new THREE.Mesh(new THREE.CircleGeometry(0.26, 10), DMGM.char); ch.rotation.x = -Math.PI / 2; ch.position.set(lx, top + 0.01, 0); d.add(ch);
+    for (let k = 0; k < 4; k++) { const sh = new THREE.Mesh(new THREE.TetrahedronGeometry(0.05 + Math.random() * 0.04, 0), DMGM.shard); sh.position.set(lx + rand(-0.15, 0.15), top + 0.03, rand(-0.15, 0.15)); sh.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3)); d.add(sh); }
+    const em = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), DMGM.ember); em.position.set(lx, top + 0.04, 0); d.add(em);
+    g.userData.smokes.push(V(lx, top + 0.08, 0)); });
+}
 function placeShip(g, s) {
   const n = s.cells.length; let cx = 0, cy = 0; s.cells.forEach(([x, y]) => { cx += x; cy += y; });
   const c = cell(cx / n, cy / n); g.position.set(c.x, 0, c.z);
@@ -760,7 +771,8 @@ function frameBody() {
       g.position.y = h - 0.05 - 1.4 * e; g.rotation.x = (u.roll || 0.4) * Math.min(1, k * 1.6); g.rotation.z = 0.32 * e; if (u.foam) u.foam.visible = k < 0.6;
       if (k > 0.35 && !u.scorched) { u.scorched = true; g.traverse((o) => { if (o.isMesh && o !== u.foam && o.material && o.material.color && !o.material.isMeshBasicMaterial) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); } }); }
       if (k < 1 && Math.random() < 0.5) { const p = g.localToWorld(V(rand(-0.5, 0.5) * (u.L || 1), 0.3, 0)); if (p.y > -0.1) { FX.spawn(0, p, V(rand(-.2, .2), rand(.8, 1.5), rand(-.2, .2)), rand(.5, .9), rand(.4, .7)); SMOKE.spawn(2, p.clone(), V(rand(-.2, .2), rand(.7, 1.3), rand(-.2, .2)), 3, rand(.5, .8)); } else SMOKE.spawn(3, p.setY(0.05), V(rand(-.3, .3), rand(.5, 1.2), rand(-.3, .3)), 0.7, 0.12); } }
-    else { g.position.y = h + 0.02; g.rotation.z = Math.sin(T * 1.3 + b.x) * 0.04; g.rotation.x = Math.sin(T * 1.1 + b.z) * 0.03; if (g.userData.foam) g.userData.foam.material.opacity = 0.5 + Math.sin(T * 2 + b.x) * 0.15; } });
+    else { const dm = g.userData.dmg || 0; g.position.y = h + 0.02 - dm * 0.07; g.rotation.z = Math.sin(T * 1.3 + b.x) * 0.04 + dm * 0.1; g.rotation.x = Math.sin(T * 1.1 + b.z) * 0.03 + dm * 0.08;
+      const sm = g.userData.smokes; if (sm && sm.length && Math.random() < 0.18 * sm.length) { const p = g.localToWorld(sm[Math.floor(Math.random() * sm.length)].clone()); SMOKE.spawn(2, p, V(rand(-.1, .1), rand(.5, .9), rand(-.1, .1)), 2.2, 0.28); if (Math.random() < 0.3) FX.spawn(0, p.clone(), V(rand(-.1, .1), rand(.3, .6), rand(-.1, .1)), rand(.2, .35), 0.3); } if (g.userData.foam) g.userData.foam.material.opacity = 0.5 + Math.sin(T * 2 + b.x) * 0.15; } });
   markers.children.forEach((g) => { const u = g.userData; g.position.y = waveH(u.x, u.z, T) * (u.r === 'm' ? 1 : 0.4); });
   emitAcc += dt; if (emitAcc > 0.06) { emitAcc = 0; burning.forEach((b) => { const sunk = b.sunk;
     if (!sunk) { FX.spawn(0, V(b.x + rand(-.18, .18), 0.25, b.z + rand(-.18, .18)), V(rand(-.25, .25), rand(.7, 1.4), rand(-.25, .25)), rand(.5, .9), rand(.4, .7)); FX.spawn(0, V(b.x, 0.2, b.z), V(0, rand(.3, .6), 0), .4, .8); }
@@ -770,7 +782,8 @@ function frameBody() {
   lighthouseLights.forEach((p) => { p.rotation.y = T * 0.8; });
   const pulse = 1 + Math.sin(T * 6) * 0.08; reticles.forEach((r) => { if (r.visible) { r.scale.setScalar(pulse); r.rotation.y = T * 0.8; } });
   clouds.forEach((s) => { s.position.x += s.userData.drift * rdt; if (s.position.x > 160) s.position.x = -160; });
-  updateCrew(dt); WX.tick(rdt); buoys.children.forEach((g) => { const b = g.userData.base; if (b) { g.position.y = waveH(b.x, b.z, T) - 0.02; g.rotation.z = Math.sin(T * 1.7 + b.x) * 0.12; } }); flags.children.forEach((g, i) => { const f = g.userData.flag; if (f) { f.rotation.y = Math.sin(T * 2.2 + i) * 0.35; f.position.z = Math.sin(T * 2.2 + i) * 0.08; } });
+  updateCrew(dt); WX.tick(rdt); buoys.children.forEach((g) => { const b = g.userData.base; if (b) { g.position.y = waveH(b.x, b.z, T) - 0.02; g.rotation.z = Math.sin(T * 1.7 + b.x) * 0.12; } }); crateG.children.forEach((g, i) => { const b = g.userData.base; g.position.y = waveH(b.x, b.z, T) + 0.06; g.rotation.y = T * 0.4 + i; g.rotation.x = Math.sin(T * 1.3 + i) * 0.15; if (g.userData.beacon) g.userData.beacon.visible = Math.sin(T * 6) > 0; }); terrain.children.forEach((g, i) => { if (g.userData.surf) { const k = 1 + 0.12 * Math.sin(T * 1.8 + i); g.userData.surf.scale.set(k, k, 1); } });
+  flags.children.forEach((g, i) => { const f = g.userData.flag; if (f) { f.rotation.y = Math.sin(T * 2.2 + i) * 0.35; f.position.z = Math.sin(T * 2.2 + i) * 0.08; } });
   if (composer) composer.render(); else renderer.render(scene, camera);
 }
 
@@ -817,6 +830,7 @@ function syncShips(G, animate) {
   G.players.forEach((P, p) => P.fleet.forEach((s, i) => { if (!shipVisible(G, p, i)) return; const k = p + '-' + i; want.add(k);
     let g = shipMeshes.get(k); const sig = JSON.stringify(s.cells) + (P.skin || '') + (s.style || '') + (s.def | 0) + (s.stealth | 0) + (s.crew | 0);
     if (!g || g.userData.sig !== sig) { if (g) shipGroup.remove(g); g = buildShip(s.k, s.cells.length, FR.COLORS[p], P.skin, s.style); decorateShip(g, s); g.userData.sig = sig; placeShip(g, s); shipGroup.add(g); shipMeshes.set(k, g); }
+    applyDamage(g, G, s);
     const sunk = G.sunk.some((q) => q.p === p && q.i === i);
     if (sunk && !g.userData.sunk) { g.userData.sunk = true; g.userData.roll = (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.5); if (!animate) g.userData.sinkK = 1; } }));
   for (const [k, g] of shipMeshes) if (!want.has(k)) { shipGroup.remove(g); shipMeshes.delete(k); }
@@ -833,8 +847,26 @@ function syncMarkers(G) {
   intelGroup.clear();
   (G.intel || []).filter((c) => c.by === me && !G.shots[FR.key(c.x, c.y)]).forEach((c) => { const m = new THREE.Mesh(diamondGeo, diamondMat); const p = cell(c.x, c.y); m.position.set(p.x, 0.9, p.z); intelGroup.add(m); });
 }
+/* ---------- Reefs, salvage crates and bounties ---------- */
+const terrain = new THREE.Group(); scene.add(terrain); let rockSig = '';
+const ROCKM = new THREE.MeshStandardMaterial({ color: 0x5b5a52, roughness: 1, flatShading: true }), SANDM = new THREE.MeshStandardMaterial({ color: 0x8f7d52, roughness: 1 }),
+  PALMM = new THREE.MeshStandardMaterial({ color: 0x3f6b2a, roughness: 0.9, flatShading: true }), SURFM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false });
+function renderRocks(list) { const sig = B + ':' + JSON.stringify(list || []); if (sig === rockSig) return; rockSig = sig; terrain.clear(); FR.setRocks(list || []);
+  (list || []).forEach(([x, y], i) => { const c = cell(x, y), g = new THREE.Group(); g.position.set(c.x, 0, c.z); const isle = (x * 7 + y * 3) % 3 === 0;
+    if (isle) { const sand = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.12, 12), SANDM); sand.position.y = 0.05; g.add(sand);
+      const tr = cyl(0.025, 0.035, 0.5, BUOYM.rope, 5); tr.position.set(0.05, 0.35, 0); tr.rotation.z = 0.2; g.add(tr);
+      for (let k = 0; k < 5; k++) { const lf = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32, 4), PALMM); lf.position.set(0.1, 0.58, 0); lf.rotation.set(0, (k / 5) * Math.PI * 2, 1.9); g.add(lf); } }
+    else for (let k = 0; k < 3; k++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16 + Math.random() * 0.12, 0), ROCKM); r.position.set(rand(-0.2, 0.2), 0.05, rand(-0.2, 0.2)); r.scale.y = 0.7 + Math.random() * 0.5; r.castShadow = true; g.add(r); }
+    const surf = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 20), SURFM); surf.rotation.x = -Math.PI / 2; surf.position.y = 0.04; g.add(surf); g.userData.surf = surf; terrain.add(g); }); }
+const crateG = new THREE.Group(); scene.add(crateG); let crateSig = '';
+const CRATEM = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.9 }), CRATEB = new THREE.MeshStandardMaterial({ color: 0x3a2c18, roughness: 0.9 });
+function renderCrates(G) { const list = (G && G.crates) || [], sig = JSON.stringify(list); if (sig === crateSig) return; crateSig = sig; crateG.clear();
+  list.forEach(([x, y]) => { const c = cell(x, y), g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.34), CRATEM); b.castShadow = true; g.add(b);
+    [-1, 1].forEach((s) => { const band = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.05), CRATEB); band.position.set(0, 0, s * 0.12); g.add(band); });
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc53d })); beacon.position.y = 0.2; g.add(beacon); g.userData.beacon = beacon;
+    g.position.set(c.x, 0.1, c.z); g.userData.base = { x: c.x, z: c.z }; crateG.add(g); }); }
 function musicLevel(G) { if (!G || G.status !== 'playing') return 0; const alive = G.players.filter((p) => p.alive).length; return G.out.length || alive <= 2 || G.round > 12 ? 2 : 1; }
-function fullSync(G) { setBoard(G.q); syncShips(G); syncMarkers(G); setZones(G); renderHUD(G); MUSIC.setLevel(musicLevel(G)); }
+function fullSync(G) { setBoard(G.q); renderRocks(G.rocks); renderCrates(G); syncShips(G); syncMarkers(G); setZones(G); renderHUD(G); MUSIC.setLevel(musicLevel(G)); }
 
 function receive(G) { if (!G) return; if (G.wx) WX.set(G.wx); latest = G; queue.push(G); pump(); }
 async function pump() {
@@ -964,6 +996,11 @@ async function playEvents(evs, G, prev) {
       const sub = final ? G.players[ev.p].name + "'s last ship. Fleet destroyed!" : 'Sunk by ' + (ev.by === me ? 'you' : G.players[ev.by].name) + '. Crew abandoning ship';
       await cinematic(ctr, final ? 5600 : 4300, final, title, sub, FR.COLORS[ev.p]); }
     else if (ev.t === 'elim') { toast(ev.p === me ? 'Your fleet is destroyed' : nm(ev.p) + "'s fleet is destroyed", FR.COLORS[ev.p], 3000); SFX.boom(1.4); shake = 0.6; await wait(1200); }
+    else if (ev.t === 'crate') { renderCrates({ crates: [...((prev && prev.crates) || []), [ev.x, ev.y]] }); toast('Salvage crate spotted in ' + nm(ev.p) + "'s waters: shoot it for +3 energy", '#ffc53d', 2600); SFX.notes([523, 659, 784], 'triangle', 0.07, 0.12); await wait(500); }
+    else if (ev.t === 'salvage') { toast((ev.by === me ? 'You' : nm(ev.by)) + ' salvaged a crate: +3 energy', '#ffc53d', 2200); SFX.notes([784, 988, 1175], 'triangle', 0.08, 0.1); crateG.children.slice().forEach((g) => { const b = g.userData.base, c = cell(ev.x, ev.y); if (Math.abs(b.x - c.x) < 0.1 && Math.abs(b.z - c.z) < 0.1) crateG.remove(g); }); crateSig = ''; await wait(400); }
+    else if (ev.t === 'bounty') { toast('Bounty on ' + nm(ev.p) + '! Sink their ships for +3 energy and 75 gold', '#ff8a3d', 3200); SFX.notes([392, 330, 262], 'sawtooth', 0.08, 0.16); await wait(600); }
+    else if (ev.t === 'bountyclaim') { toast((ev.by === me ? 'You' : nm(ev.by)) + ' claimed the bounty on ' + nm(ev.p) + '!', '#ffc53d', 2600); await wait(400); }
+    else if (ev.t === 'reef') { const c = cell(ev.x, ev.y); explode(c, 0.8); SFX.boom(0.7); toast('Torpedo hit a reef', '#cfd8e3', 1800); await wait(400); }
     else if (ev.t === 'radar') { const c = cell(ev.x, ev.y); SFX.ping(); for (let i = 0; i < 3; i++) setTimeout(() => ring(c, 0x45e08a, 1.7, 1.2, 0.9, 0.16), i * 260);
       for (let i = 0; i < 40; i++) { const a = rand(0, 6.28); FX.spawn(5, V(c.x, 0.2, c.z), V(Math.cos(a) * 2.2 * (ev.big ? 1.7 : 1), 0.2, Math.sin(a) * 2.2 * (ev.big ? 1.7 : 1)), 0.7, 0.12); }
       if (ev.by === me) toast(ev.n ? 'Radar: ' + ev.n + ' ship square' + (ev.n > 1 ? 's' : '') + ' in range' : 'Radar: area is clear', true); else toast(nm(ev.by) + ' ran a radar sweep');
@@ -1022,7 +1059,7 @@ function renderHUD(G) {
     if (!p.bot) { const ins = document.createElement('span'); ins.innerHTML = META.insignia(p.rank | 0, 18); ins.style.display = 'flex'; c.appendChild(ins); }
     const n = document.createElement('span'); n.textContent = p.name + (i === me ? ' (you)' : ''); c.appendChild(n);
     const pips = document.createElement('span'); pips.className = 'pips'; p.fleet.forEach((s, j) => { const e = document.createElement('i'); if (G.sunk.some((q) => q.p === i && q.i === j)) e.className = 'x'; pips.appendChild(e); }); c.appendChild(pips);
-    const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); c.style.cursor = 'pointer'; c.onclick = () => PCARD.open({ id: p.id || (p.bot ? 'bot' + i : 'you'), name: p.name, bot: p.bot, lvl: p.lvl, rank: p.rank }); chips.appendChild(c); });
+    const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); if (G.bounty === i) { const bt = document.createElement('span'); bt.className = 'bty'; bt.textContent = 'BOUNTY'; c.appendChild(bt); } c.style.cursor = 'pointer'; c.onclick = () => PCARD.open({ id: p.id || (p.bot ? 'bot' + i : 'you'), name: p.name, bot: p.bot, lvl: p.lvl, rank: p.rank }); chips.appendChild(c); });
   const Me = G.players[me]; const wl = $('#wlist'); wl.textContent = '';
   if (Me) {
     if (myTurn && (!FR.hasReq(Me, UI.weapon) || (isPlane(UI.weapon) ? !(Me.air || []).some((a) => 'p:' + a.id === UI.weapon && !a.ready) : FR.costOf(Me, UI.weapon) > Me.energy))) UI.weapon = 'fire';
@@ -1535,12 +1572,13 @@ const segBind = (sel, cur, keyName, set) => $$(sel + ' button').forEach((b) => {
 segBind('#fleetN', fleetN, 'fr-fleetn', (v) => (fleetN = v)); segBind('#puN', puN, 'fr-pu', (v) => (puN = v));
 const SIZE_N = { 8: 'Quick 8×8', 10: 'Long 10×10', 12: 'Epic 12×12' };
 $$('#seaSize button').forEach((b) => { b.classList.toggle('on', +b.dataset.n === seaQ); b.addEventListener('click', () => { seaQ = +b.dataset.n; store.set('fr-sea', seaQ); $$('#seaSize button').forEach((q) => q.classList.toggle('on', q === b)); }); });
+$$('#reefSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-reefs') || 'on')); b.addEventListener('click', () => { store.set('fr-reefs', b.dataset.n); $$('#reefSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#wxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-wx') || 'dusk')); b.addEventListener('click', () => { store.set('fr-wx', b.dataset.n); $$('#wxSel button').forEach((q) => q.classList.toggle('on', q === b)); if (mode === 'home') WX.set(WX.pref()); }); });
 $$('#botCount button').forEach((b) => b.addEventListener('click', () => { botN = +b.dataset.n; $$('#botCount button').forEach((q) => q.classList.toggle('on', q === b)); }));
 $$('#botLvl button').forEach((b) => b.addEventListener('click', () => { botLvl = +b.dataset.n; $$('#botLvl button').forEach((q) => q.classList.toggle('on', q === b)); }));
 const BOTNAMES = BOTS.map((b) => b.n);
 
-function resetBoard() { if (botTimer) { clearTimeout(botTimer); botTimer = null; } queue.length = 0; shown = null; latest = null; clearMarkers(); radarMarks.clear(); intelGroup.clear();
+function resetBoard() { if (botTimer) { clearTimeout(botTimer); botTimer = null; } renderRocks([]); crateG.clear(); crateSig = ''; queue.length = 0; shown = null; latest = null; clearMarkers(); radarMarks.clear(); intelGroup.clear();
   shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); hideAim(); UI.weapon = 'fire'; placing = null; $('#toast').textContent = ''; CHAT.reset(); }
 const randSkin = () => META.SKINS[Math.floor(Math.random() * META.SKINS.length)].id;
 function botGear(lvl, n = 4, pu = 3) {
@@ -1561,11 +1599,12 @@ function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] :
   const names = [...BOTNAMES].sort(() => Math.random() - 0.5);
   const T = TUT.active, n = CM ? CM.ships : T ? 3 : fleetN, pu = CM ? CM.pu : T ? 2 : puN, q = CM ? CM.q : T ? 8 : n >= 6 ? Math.max(seaQ, 10) : seaQ, nb = CM ? CM.bots.length : T ? 1 : botN, lvl = T ? 0 : botLvl;
   if (CM) toast('Mission ' + (tut.camp + 1) + ': ' + CM.n, '#ffc53d', 3000);
+  const rocks = !T && store.get('fr-reefs') !== 'off' ? FR.genRocks(q) : []; FR.setSize(q); renderRocks(rocks);
   openPrep(n, pu, q, () => {
   const si = PROF.seatInfo(n, pu);
   const players = [{ id: 'you', bot: false, ...si, name: myName() }, ...Array.from({ length: nb }, (_, i) => CM ? botPlayer(i + 1, CM.bots[i][0], CM.bots[i][1], n, pu) : botPlayer(i + 1, names[i], lvl, n, pu))];
   show(null);
-  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu }); G.wx = CM && CM.wx ? CM.wx : WX.pref(); G.diff = CM ? Math.max(...CM.bots.map((x) => x[1])) : lvl; if (CM) G.camp = tut.camp; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
+  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu, rocks }); G.wx = CM && CM.wx ? CM.wx : WX.pref(); G.diff = CM ? Math.max(...CM.bots.map((x) => x[1])) : lvl; if (CM) G.camp = tut.camp; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
     setTimeout(() => { const s = 1 + Math.floor(Math.random() * nb); botSay(s, botP(players[s].name).start); }, 1500); }, q);
   });
 }
@@ -1681,13 +1720,13 @@ const NET = {
     $('#lNote').textContent = 'Quick match: battle starts in ' + left + 's. Empty seats get Veteran bots.';
     if (this.isHost && left === 0 && !this.started) { const names = BOTNAMES.filter((n) => !d.roster.some((p) => p.name === n)); const r = d.roster.slice();
       while (r.length < 4) r.push(botPlayer(r.length, names.shift() || 'Bot', 1));
-      this.write({ roster: r, status: 'placing', G: null, qm: false }); } },
+      this.write({ roster: r, status: 'placing', G: null, qm: false, rocks: store.get('fr-reefs') !== 'off' ? FR.genRocks(this.doc.q || 8) : [] }); } },
   onGame(d) {
     this.doc = d; this.roster = d.roster || []; me = this.roster.findIndex((p) => p.id === BK.uid);
     if (d.status === 'lobby') { this.inPlacement = false; this.drawLobby(d); return; }
     if (me < 0) { toast('The lobby was full'); leaveGame(); return; }
     if (d.status === 'placing') {
-      if (!this.inPlacement) { this.inPlacement = true; resetBoardKeepChat(); show(null); openPrep(d.n || 4, d.pu || 3, d.q || 8, () => { this.myGear = PROF.seatInfo(d.n || 4, d.pu || 3); const ros = this.roster.map((p) => ({ ...p })); ros[me] = { ...ros[me], ...this.myGear }; show(null); startPlacement(ros, (fleet) => this.ready(fleet), d.q || 8); }); }
+      if (!this.inPlacement) { this.inPlacement = true; resetBoardKeepChat(); show(null); FR.setSize(d.q || 8); setBoard(d.q || 8); renderRocks(d.rocks || []); openPrep(d.n || 4, d.pu || 3, d.q || 8, () => { this.myGear = PROF.seatInfo(d.n || 4, d.pu || 3); const ros = this.roster.map((p) => ({ ...p })); ros[me] = { ...ros[me], ...this.myGear }; show(null); startPlacement(ros, (fleet) => this.ready(fleet), d.q || 8); }); }
       if (this.isHost) setTimeout(() => this.hostTick(), 0);
       return;
     }
@@ -1720,12 +1759,12 @@ const NET = {
       const humans = d.roster.filter((p) => !p.bot); const seats = Object.fromEntries(this.seatDocs.map((s) => [s.id, s]));
       const n = d.n || 4, pu = d.pu || 3; const allReady = humans.every((p) => { const s = seats[p.id]; return s && s.ready && FR.validFleet(s.fleet, d.roster.indexOf(p), FR.lensOf(FR.cleanComp(s.ships, n))); });
       if (allReady && !this.started) { this.started = true;
-        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu }); G.wx = WX.pref();
+        const G = FR.newGame(d.roster.map((p) => (p.bot ? { ...p, ...botGear(p.lvl, n, pu), fleet: null } : { ...p, ships: seats[p.id].ships, kit: seats[p.id].kit, air: seats[p.id].air, mods: seats[p.id].mods, flag: seats[p.id].flag, fleet: seats[p.id].fleet })), Math.random, { stock: !!d.stock, q: d.q || 8, n, pu, rocks: d.rocks || [] }); G.wx = WX.pref();
         await this.write({ status: 'playing', G }); }
     }
   },
   addBot() { const used = new Set(this.roster.map((p) => p.name)); const n = BOTNAMES.find((b) => !used.has(b)) || 'Bot'; if (this.roster.length < 4) this.write({ roster: [...this.roster, botPlayer(Date.now(), n, botLvl)] }); },
-  start() { if (this.roster.length >= 2) { this.started = false; this.write({ status: 'placing', G: null, qm: false }); } },
+  start() { if (this.roster.length >= 2) { this.started = false; this.write({ status: 'placing', G: null, qm: false, rocks: store.get('fr-reefs') !== 'off' ? FR.genRocks(this.doc.q || 8) : [] }); } },
   async ready(fleet) { try { await this.seats(this.code).doc(BK.uid).set({ ...this.seat({ ready: true, fleet }), ...(this.myGear || {}), fleet, ready: true, name: this.roster[me].name }); $('#bSub').textContent = 'Waiting for the other captains…'; }
     catch (e) { this.err(e); toast('Could not send your fleet'); placing.locked = false; $('#pReady').disabled = false; $('#pReady').textContent = 'READY'; } },
   push(G) { this.write({ G, status: G.status }); },
@@ -1733,7 +1772,7 @@ const NET = {
   send(to, text, asName, asSeat) { if (!this.code) return; this.msgs(this.code).add({ from: BK.uid, name: asName || (this.roster[me] || {}).name || PROF.p.name, seat: asSeat != null ? asSeat : me, to, text: String(text).slice(0, 120), at: Date.now() }).catch(() => toast('Message not sent')); },
   async rematch() { const humans = this.roster.filter((p) => !p.bot);
     for (const h of humans) { try { await this.seats(this.code).doc(h.id).update({ ready: false, fleet: null }); } catch (e) {} }
-    this.inPlacement = false; this.started = false; this.write({ status: 'placing', G: null }); },
+    this.inPlacement = false; this.started = false; this.write({ status: 'placing', G: null, rocks: store.get('fr-reefs') !== 'off' ? FR.genRocks(this.doc.q || 8) : [] }); },
   leave() { this.unsub.forEach((u) => { try { u(); } catch (e) {} }); this.unsub = []; clearInterval(this.qmTimer); this.doc = null; this.code = null; this.isHost = false; this.inPlacement = false; this.seatDocs = null; this.started = false; },
 };
 function resetBoardKeepChat() { const l = CHAT.list, s = CHAT.seen, p = CHAT.primed; resetBoard(); CHAT.list = l; CHAT.seen = s; CHAT.primed = p; CHAT.render(); }
