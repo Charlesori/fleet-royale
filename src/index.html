@@ -86,6 +86,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 <div id="onair" class="hide"></div>
 <style>
 body.cining #top,body.cining #bottom,body.cining #corner,body.cining #toast{opacity:0;pointer-events:none;transition:opacity .3s}
+#pcBody>div{margin-top:12px}.pcoff{display:none!important}
 #cine{position:fixed;inset:0;z-index:9;pointer-events:none;opacity:0;transition:opacity .4s}
 #cine.on{opacity:1;pointer-events:auto}
 #cine i{position:absolute;left:0;right:0;height:0;background:#000;transition:height .5s ease}
@@ -168,6 +169,8 @@ details ul{padding-left:18px;margin:8px 0}
     <p class="err" id="homeErr"></p>
     <p class="note" id="netNote">Checking online play…</p>
     <p class="note" id="dailyNote"></p>
+    <p class="note" id="pcNote"></p>
+    <button class="btn" id="btnParent" style="height:42px;font-size:14px">Parent controls</button>
     <p class="ver" id="ver"></p>
     <details><summary>How to play</summary><ul>
       <li>The sea is split into four zones, one per fleet. Your ships hide in yours.</li>
@@ -218,6 +221,27 @@ details ul{padding-left:18px;margin:8px 0}
     <div id="frList" class="ilist"></div>
     <h3 class="slothead">Recent captains</h3>
     <div id="frRecent" class="ilist"></div>
+  </div>
+</section>
+<section class="scr hide" id="parent">
+  <div class="card wide">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 class="logo" style="font-size:30px;text-align:left">PARENT CONTROLS</h2><button class="btn" id="btnPcClose" style="height:44px;padding:0 16px">Done</button></div>
+    <div id="pcLock">
+      <p class="note" id="pcLockTxt">Enter the parent PIN to change these settings.</p>
+      <div class="row"><input id="pcPin" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN"><button class="btn pri" id="btnPcUnlock" style="flex:.5;height:48px">Unlock</button></div>
+      <p class="err" id="pcErr"></p>
+    </div>
+    <div id="pcBody" class="hide">
+      <div><label style="margin-bottom:6px">Voice radio (talk and hear real voices)</label><div class="seg" id="pcVoice"><button data-n="on">Allowed</button><button data-n="off">Off</button></div></div>
+      <div><label style="margin-bottom:6px">Messages</label><div class="seg" id="pcChat"><button data-n="free">Typed + quick phrases</button><button data-n="quick">Quick phrases only</button></div></div>
+      <div><label style="margin-bottom:6px">Quick match with strangers</label><div class="seg" id="pcStr"><button data-n="on">Allowed</button><button data-n="off">Friends and codes only</button></div></div>
+      <div><label style="margin-bottom:6px">Battle invites</label><div class="seg" id="pcInv"><button data-n="all">Anyone</button><button data-n="friends">Friends only</button></div></div>
+      <div><label style="margin-bottom:6px">Daily play limit</label><div class="seg" id="pcTime"><button data-n="0">None</button><button data-n="30">30 min</button><button data-n="60">1 h</button><button data-n="120">2 h</button></div></div>
+      <h3 class="slothead">Parent PIN</h3>
+      <p class="note" id="pcPinNote"></p>
+      <div class="row"><input id="pcNewPin" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit PIN"><button class="btn" id="btnPcSetPin" style="flex:.5;height:48px">Set PIN</button></div>
+      <button class="btn hide" id="btnPcClearPin">Remove PIN</button>
+    </div>
   </div>
 </section>
 <section class="scr hide" id="over">

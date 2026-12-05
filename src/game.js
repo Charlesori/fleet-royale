@@ -683,7 +683,12 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRati
 addEventListener('resize', () => { resize(); if (mode !== 'home') (UI.view === 'mine' ? viewZone(me) : viewAll()); }); resize();
 let timeScale = 1, cine = false;
 const clock = new THREE.Clock(); let T = 0, emitAcc = 0;
+let frameErrs = 0;
 function frame() {
+  requestAnimationFrame(frame);
+  try { frameBody(); } catch (e) { if (frameErrs++ < 3) console.error('frame', e); }
+}
+function frameBody() {
   const rdt = Math.min(0.05, clock.getDelta()); const dt = rdt * timeScale; T += dt;
   for (const k of ['theta', 'phi', 'r', 'tx', 'tz']) camS[k] += (camGoal[k] - camS[k]) * Math.min(1, rdt * (cine ? 2.2 : 4));
   if (mode === 'home') camGoal.theta += rdt * 0.06;
@@ -712,7 +717,6 @@ function frame() {
   clouds.forEach((s) => { s.position.x += s.userData.drift * rdt; if (s.position.x > 160) s.position.x = -160; });
   updateCrew(dt);
   if (composer) composer.render(); else renderer.render(scene, camera);
-  requestAnimationFrame(frame);
 }
 
 /* ======================= GAME STATE ======================= */
@@ -1058,7 +1062,7 @@ function startPlacement(players, onReady, q) {
 function drawPlacement() {
   placing.fake.players[me].fleet = placing.fleet.map((s, j) => ({ ...s, ...FR.shipStats(placing.gear[j]) })); syncShips(placing.fake);
   placing.fleet.forEach((s, i) => { const g = shipMeshes.get(me + '-' + i); if (!g) return; g.traverse((o) => { if (o.isMesh && o.userData.baseMat) {
-    o.material = i === placing.sel ? (o.userData.selMat || (o.userData.selMat = (() => { const m = o.userData.baseMat.clone(); m.emissive = new THREE.Color(0xff7a2f); m.emissiveIntensity = 0.55; return m; })())) : o.userData.baseMat; } }); });
+    o.material = i === placing.sel ? (o.userData.selMat || (o.userData.selMat = (() => { const m = o.userData.baseMat.clone(); if (m.emissive) { m.emissive.set(0xff7a2f); m.emissiveIntensity = 0.55; } else if (m.color) m.color.lerp(new THREE.Color(0xff7a2f), 0.55); return m; })())) : o.userData.baseMat; } }); });
 }
 function placeTap([x, y]) {
   if (placing.locked) return;
@@ -1245,11 +1249,12 @@ const CHAT = {
   reset() { this.list = []; this.seen = new Set(); this.unread = 0; this.primed = false; this.render(); this.badge(); },
   badge() { $('#unread').textContent = this.unread; $('#unread').classList.toggle('hide', !this.unread); },
   visible(m) { return m.to === 'all' || m.to === myId() || m.from === myId(); },
-  add(m, announce) { if (this.seen.has(m.id)) return; this.seen.add(m.id); if (!this.visible(m)) return; this.list.push(m); this.list.sort((a, b) => a.at - b.at); if (this.list.length > 60) this.list.shift();
+  add(m, announce) { if (this.seen.has(m.id)) return; this.seen.add(m.id); if (!this.visible(m)) return;
+    if (m.from !== myId() && !String(m.from).startsWith('bot')) { if (m.voice && !PC.voice()) return; if (!m.voice && PC.quickOnly() && !QUICK.includes(m.text)) m = { ...m, text: '(message hidden by parent controls)', hidden: true }; } this.list.push(m); this.list.sort((a, b) => a.at - b.at); if (this.list.length > 60) this.list.shift();
     if (announce && m.from !== myId()) { const pv = m.to !== 'all'; if (!this.open) { this.unread++; this.badge(); }
       if (m.voice) { toast((pv ? 'Private radio from ' : 'Radio: ') + m.name, pv ? '#ffd23f' : '#45e08a', 2500); RADIOFX.enqueue(m); }
       else { SFX.radio(); toast((pv ? 'Private from ' : '') + m.name + ': ' + m.text, pv ? '#ffd23f' : false, 3500);
-        if (store.get('fr-tts') !== 'off') RADIOFX.enqueueTTS(m.name + ' says: ' + m.text); } }
+        if (store.get('fr-tts') !== 'off' && !m.hidden) RADIOFX.enqueueTTS(m.name + ' says: ' + m.text); } }
     this.render(); },
   render() { const box = $('#msgs'); box.textContent = '';
     if (!this.list.length) box.appendChild(el('p', 'note', 'Radio is quiet. Hold the Talk button to send your voice to everyone or to one captain.'));
@@ -1263,7 +1268,7 @@ const CHAT = {
     const G = latest; const ps = G ? G.players : mode === 'online' ? NET.roster : [];
     ps.forEach((p, i) => { if (i === me) return; const id = p.bot ? 'bot' + i : p.id; if (mode === 'online' && p.bot) return; const op = el('option', null, 'Private: ' + p.name); op.value = id; sel.appendChild(op); });
     if ([...sel.options].some((x) => x.value === cur)) sel.value = cur; },
-  send(text) { text = String(text || '').trim().slice(0, 120); if (!text) return; const to = $('#chatTo').value || 'all'; SFX.radio();
+  send(text) { text = String(text || '').trim().slice(0, 120); if (!text) return; if (PC.quickOnly() && !QUICK.includes(text)) { toast('Only quick phrases are allowed'); return; } const to = $('#chatTo').value || 'all'; SFX.radio();
     if (mode === 'online') NET.send(to, text);
     else { this.add({ id: 'l' + Math.random(), from: myId(), name: PROF.p.name, seat: me, to, text, at: Date.now() }, false);
       const G = latest; if (!G) return; const targets = to === 'all' ? G.players.map((p, i) => i).filter((i) => i !== me && G.players[i].bot && G.players[i].alive) : [+to.replace('bot', '')];
@@ -1316,7 +1321,7 @@ const VOICE = {
   rec: null, stream: null, chunks: [], t0: 0, timer: null,
   supported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); },
   async start() {
-    if (this.rec) return; audioOn();
+    if (this.rec) return; audioOn(); if (!PC.voice()) { toast('Voice radio is switched off in parent controls'); return; }
     if (!this.supported()) { toast('Voice radio needs the Fleet Royale app on a phone'); return; }
     try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch (e) { toast('Microphone permission is needed for voice radio'); return; }
@@ -1356,7 +1361,7 @@ $('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') CHAT.se
 let prepCb = null, prepCtx = null;
 function openPrep(n, pu, q, cb) {
   prepCb = cb; prepCtx = { n, pu, q }; const p = PROF.p; META.ensureEco(p);
-  ['home', 'lobby', 'over', 'friends'].forEach((s) => $('#' + s).classList.add('hide')); $('#top').classList.add('hide'); $('#bottom').classList.add('hide');
+  ['home', 'lobby', 'over', 'friends', 'parent'].forEach((s) => $('#' + s).classList.add('hide')); $('#top').classList.add('hide'); $('#bottom').classList.add('hide');
   $('#prep').classList.remove('hide'); renderPrep();
 }
 function prepState() { const p = PROF.p, { n, pu } = prepCtx; const comp = p.comps[n]; const hp = comp.reduce((a, sid) => a + FR.CLASSES[FR.HULLS[sid].cls].len, 0);
@@ -1389,7 +1394,7 @@ $('#prepGo').addEventListener('click', () => { audioOn(); SFX.click(); $('#prep'
 $('#prepBack').addEventListener('click', () => { $('#prep').classList.add('hide'); if (mode === 'online') { NET.leave(); } leaveGame(); });
 
 /* ======================= SCREENS ======================= */
-function show(id) { $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
+function show(id) { $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends', 'parent'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
   $('#top').classList.toggle('hide', !inGame); $('#bottom').classList.toggle('hide', !inGame); $('#btnMenu').classList.toggle('hide', !inGame);
   $('#btnChat').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); $('#btnPTT').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); if (id === 'home') { $('#chat').classList.add('hide'); CHAT.open = false; } }
 function myName() { return PROF.p.name || 'Captain'; }
@@ -1439,6 +1444,7 @@ function botGear(lvl, n = 4, pu = 3) {
 function botPlayer(i, name, lvl, n = 4, pu = 3) { return { id: 'bot' + i, name, bot: true, lvl, skin: randSkin(), rank: 0, ...botGear(lvl, n, pu) }; }
 
 function startLocal() {
+  if (PC.timeUp()) { toast('Daily play time is used up. See you tomorrow, Captain!', '#ffd23f', 4000); return; }
   audioOn(); resetBoard(); mode = 'local'; me = 0;
   const names = [...BOTNAMES].sort(() => Math.random() - 0.5);
   const n = fleetN, pu = puN, q = n >= 6 ? Math.max(seaQ, 10) : seaQ;
@@ -1511,6 +1517,7 @@ const NET = {
   err(e) { const code = e && e.code; $('#homeErr').textContent = code === 'invalid_argument' || code === 'permission-denied' ? 'Could not save: this account is not allowed to write game data.' : 'Connection problem: ' + ((e && e.message) || code || 'try again'); },
   seat(extra) { return { ...PROF.seatInfo(), name: myName(), at: Date.now(), ready: false, fleet: null, ...extra }; },
   async host(qm) {
+    if (PC.timeUp()) { toast('Daily play time is used up. See you tomorrow, Captain!', '#ffd23f', 4000); return; }
     audioOn(); $('#homeErr').textContent = '';
     try {
       let code; for (let i = 0; i < 6; i++) { code = Array.from({ length: 5 }, () => CODECH[Math.floor(Math.random() * CODECH.length)]).join(''); const s = await this.ref(code).get(); if (!s.exists) break; }
@@ -1522,6 +1529,7 @@ const NET = {
     } catch (e) { this.err(e); }
   },
   async quick() {
+    if (PC.timeUp() || PC.s.str === 'off') { toast(PC.timeUp() ? 'Daily play time is used up' : 'Quick match is off in parent controls', '#ffd23f'); return; }
     audioOn(); $('#homeErr').textContent = ''; $('#netNote').textContent = 'Searching for captains…';
     try {
       const q = await BK.db.collection('games').where('qm', '==', true).limit(20).get(); const now = Date.now();
@@ -1531,6 +1539,7 @@ const NET = {
     } catch (e) { this.err(e); }
   },
   async join(code) {
+    if (PC.timeUp()) { toast('Daily play time is used up. See you tomorrow, Captain!', '#ffd23f', 4000); return; }
     audioOn(); $('#homeErr').textContent = ''; code = (code || '').toUpperCase().trim();
     if (code.length !== 5) { $('#homeErr').textContent = 'Enter the 5-letter code.'; return; }
     try {
@@ -1678,7 +1687,7 @@ const FRIENDS = {
   invite(f) { BK.db.collection('invites').add({ from: BK.uid, fromName: PROF.p.name, to: f.id, code: NET.code, at: Date.now() }).then(() => toast('Invite sent to ' + f.name, '#45e08a')).catch(() => toast('Invite not sent')); },
   listenInvites() { if (this.invUnsub) return;
     this.invUnsub = BK.db.collection('invites').where('to', '==', BK.uid).limit(20).onSnapshot((q) => {
-      const fresh = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => Date.now() - v.at < 15 * 60000 && !this.dismissed.has(v.id)).sort((a, b) => b.at - a.at)[0];
+      const fresh = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => Date.now() - v.at < 15 * 60000 && !this.dismissed.has(v.id) && (PC.s.inv !== 'friends' || PROF.p.friends.some((f) => f.id === v.from))).sort((a, b) => b.at - a.at)[0];
       if (!fresh) { $('#invite').classList.add('hide'); return; }
       this.cur = fresh; $('#invT').textContent = String(fresh.fromName || 'A friend').slice(0, 14) + ' invites you to battle'; $('#invS').textContent = 'Game code ' + String(fresh.code).slice(0, 5);
       $('#invite').classList.toggle('hide', mode !== 'home'); if (fresh.id !== this.lastTold) { this.lastTold = fresh.id; SFX.radio(); toast(String(fresh.fromName || 'A friend').slice(0, 14) + ' invites you to battle', '#45e08a', 4000); buzz([80, 60, 80]); } }, () => {}); },
@@ -1691,6 +1700,42 @@ $('#btnFrAdd').addEventListener('click', () => FRIENDS.add($('#frCode').value));
 $('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS.add($('#frCode').value); });
 $('#btnInvJoin').addEventListener('click', () => { const c = FRIENDS.cur; if (!c) return; FRIENDS.dismiss(); NET.join(c.code); });
 $('#btnInvX').addEventListener('click', () => FRIENDS.dismiss());
+
+/* ======================= PARENT CONTROLS ======================= */
+const PC = {
+  s: Object.assign({ voice: 'on', chat: 'free', str: 'on', inv: 'all', time: 0, pin: '' }, (() => { try { return JSON.parse(store.get('fr-pc') || '{}'); } catch (e) { return {}; } })()),
+  unlocked: false,
+  voice() { return this.s.voice !== 'off'; }, quickOnly() { return this.s.chat === 'quick'; },
+  hash(p) { let h = 2166136261; for (const c of 'fr-pin:' + p) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); },
+  save() { store.set('fr-pc', JSON.stringify(this.s)); this.apply(); },
+  today() { return new Date().toISOString().slice(0, 10); },
+  played() { try { const o = JSON.parse(store.get('fr-pt') || '{}'); return o.d === this.today() ? o.m || 0 : 0; } catch (e) { return 0; } },
+  tick() { if (mode === 'home' || document.hidden) return; const m = this.played() + 0.25; store.set('fr-pt', JSON.stringify({ d: this.today(), m }));
+    if (this.s.time && m >= this.s.time && !this.warned) { this.warned = true; toast('Play time for today is up. Finish this battle, Captain.', '#ffd23f', 6000); } },
+  timeUp() { return !!this.s.time && this.played() >= this.s.time; },
+  apply() {
+    $$('.ptt').forEach((b) => b.classList.toggle('pcoff', !this.voice()));
+    $('#chatIn').parentElement.classList.toggle('hide', this.quickOnly());
+    $('#btnQuick').classList.toggle('hide', this.s.str === 'off');
+    const bits = []; if (!this.voice()) bits.push('voice off'); if (this.quickOnly()) bits.push('quick phrases only'); if (this.s.str === 'off') bits.push('no strangers'); if (this.s.time) bits.push(this.s.time + ' min a day');
+    $('#pcNote').textContent = bits.length ? 'Parent controls on: ' + bits.join(' · ') : '';
+  },
+  render() {
+    const locked = !!this.s.pin && !this.unlocked; $('#pcLock').classList.toggle('hide', !locked); $('#pcBody').classList.toggle('hide', locked); $('#pcErr').textContent = ''; $('#pcPin').value = '';
+    [['#pcVoice', 'voice'], ['#pcChat', 'chat'], ['#pcStr', 'str'], ['#pcInv', 'inv'], ['#pcTime', 'time']].forEach(([id, k]) => $$(id + ' button').forEach((b) => b.classList.toggle('on', String(this.s[k]) === b.dataset.n)));
+    $('#pcPinNote').textContent = this.s.pin ? 'A PIN is set. Children cannot change these settings without it.' : 'No PIN yet. Set one so only a parent can change these settings.';
+    $('#btnPcClearPin').classList.toggle('hide', !this.s.pin);
+  },
+};
+[['#pcVoice', 'voice'], ['#pcChat', 'chat'], ['#pcStr', 'str'], ['#pcInv', 'inv'], ['#pcTime', 'time']].forEach(([id, k]) => $$(id + ' button').forEach((b) => b.addEventListener('click', () => {
+  if (PC.s.pin && !PC.unlocked) return; PC.s[k] = k === 'time' ? +b.dataset.n : b.dataset.n; PC.save(); PC.render(); })));
+$('#btnParent').addEventListener('click', () => { audioOn(); PC.unlocked = false; show('parent'); PC.render(); });
+$('#btnPcClose').addEventListener('click', () => { PC.unlocked = false; show('home'); });
+$('#btnPcUnlock').addEventListener('click', () => { if (PC.hash($('#pcPin').value) === PC.s.pin) { PC.unlocked = true; PC.render(); } else $('#pcErr').textContent = 'Wrong PIN.'; });
+$('#btnPcSetPin').addEventListener('click', () => { const v = $('#pcNewPin').value; if (!/^\d{4}$/.test(v)) { toast('The PIN must be 4 digits'); return; } PC.s.pin = PC.hash(v); PC.unlocked = true; $('#pcNewPin').value = ''; PC.save(); PC.render(); toast('Parent PIN set', '#45e08a'); });
+$('#btnPcClearPin').addEventListener('click', () => { PC.s.pin = ''; PC.save(); PC.render(); });
+setInterval(() => PC.tick(), 15000);
+PC.apply();
 
 /* ======================= UPDATES ======================= */
 const APPV = window.APP_VERSION | 0, NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -1706,14 +1751,27 @@ const UPD = { url: '', n: 0,
         if (!this.told) { this.told = true; toast('New version available: beta ' + best.n, '#45e08a', 3500); } }
     } catch (e) {}
   },
-  async open() { if (!this.url) return; SFX.click();
+  async open() { if (!this.url || this.busy) return; SFX.click();
+    const AU = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdater;
+    if (AU) {
+      try {
+        const ok = await AU.canInstall();
+        if (!ok.allowed) { this.wantInstall = true; toast('Turn on "Allow from this source" for Fleet Royale, then come back', '#ffd23f', 6000); await AU.openInstallSettings(); return; }
+        this.busy = true; $('#btnUpd').textContent = '0%'; $('#btnUpd').disabled = true;
+        const sub = await AU.addListener('progress', (p) => { $('#btnUpd').textContent = p.percent >= 0 ? p.percent + '%' : '…'; });
+        try { await AU.download({ url: this.url }); $('#updTxt').textContent = 'Tap Install (or Update) on the next screen. Your progress is kept.'; }
+        finally { sub.remove(); this.busy = false; $('#btnUpd').disabled = false; $('#btnUpd').textContent = 'Install'; }
+        return;
+      } catch (e) { this.busy = false; $('#btnUpd').disabled = false; $('#btnUpd').textContent = 'Download'; toast('Download did not finish. Check your internet and try again.'); return; }
+    }
     try { const B = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser; if (B) { await B.open({ url: this.url }); toast('When the download finishes, tap it to install the update'); return; } } catch (e) {}
     window.open(this.url, '_blank'); },
 };
 $('#btnUpd').addEventListener('click', () => UPD.open());
 $('#ver').textContent = NATIVE ? 'Fleet Royale beta ' + (APPV || 'dev') : 'Fleet Royale web preview';
 setTimeout(() => UPD.check(), 2500); setInterval(() => { if (mode === 'home') UPD.check(); }, 30 * 60 * 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && mode === 'home') UPD.check(); });
+document.addEventListener('visibilitychange', async () => { if (document.hidden) return; if (mode === 'home') UPD.check();
+  if (UPD.wantInstall) { const AU = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdater; try { if (AU && (await AU.canInstall()).allowed) { UPD.wantInstall = false; UPD.open(); } } catch (e) {} } });
 
 /* ======================= BOOT ======================= */
 function showDemo() { FR.setSize(B); const gear = META.seatGear(PROF.p, 4, 3); const G = { status: 'over', players: [0, 1, 2, 3].map((z) => { const sh = z === 0 ? gear.ships : botGear(2).ships; return { fleet: FR.randomFleet(z, FR.lensOf(sh)).map((s, j) => ({ ...s, ...FR.shipStats(sh[j]) })), skin: z === 0 ? PROF.p.skin : randSkin() }; }), sunk: [], shots: {}, radar: [], round: 1 };
@@ -1724,5 +1782,5 @@ Object.assign(camGoal, { r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); Object.assig
 renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); })();
-window.__fr = { get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT };
+window.__fr = { get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT, get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
