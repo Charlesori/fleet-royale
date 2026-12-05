@@ -610,6 +610,31 @@ const jetGroup = () => { const g = new THREE.Group(); const body = cyl(0.06, 0.1
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 8), M.dark); nose.rotation.z = -Math.PI / 2; nose.position.x = 0.7; g.add(nose);
   const w = box(0.35, 0.02, 1.1, M.hull); g.add(w); const t = box(0.18, 0.02, 0.45, M.hull); t.position.x = -0.45; g.add(t);
   const f = box(0.18, 0.25, 0.02, M.hull); f.position.set(-0.47, 0.12, 0); g.add(f); return g; };
+/* ---------- Visible upgrades: armour belts, stealth panels, damage crews, plane hardpoints ---------- */
+const UPM = { armor: new THREE.MeshStandardMaterial({ color: 0x3a4048, metalness: 0.75, roughness: 0.4 }), ram: new THREE.MeshStandardMaterial({ color: 0x1c1f24, metalness: 0.1, roughness: 0.95, flatShading: true }),
+  boat: new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.6 }), crew: new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.8 }), gold: new THREE.MeshStandardMaterial({ color: 0xd6a63a, metalness: 0.9, roughness: 0.3 }) };
+function decorateShip(g, u) {
+  const def = u.def | 0, st = u.stealth | 0, cr = u.crew | 0; if (!def && !st && !cr) return g;
+  g.updateMatrixWorld(true); const hull = g.children.find((c) => c.isMesh && c.geometry && c.geometry.type === 'BufferGeometry') || g.children[0]; const bb = new THREE.Box3().setFromObject(hull), sz = bb.getSize(new THREE.Vector3()), L = sz.x, hz = sz.z / 2, top = bb.max.y + 0.04;
+  for (let lv = 1; lv <= Math.min(def, 3); lv++) [-1, 1].forEach((sd) => { const pl = new THREE.Mesh(new THREE.BoxGeometry(L * (0.78 - lv * 0.08), 0.06, 0.025), UPM.armor);
+    pl.position.set(0, bb.min.y * 0.3 + 0.02 + (lv - 1) * 0.055, sd * (hz * 0.9 + 0.012 * lv)); pl.castShadow = true; g.add(pl);
+    for (let r = 0; r < 6; r++) { const rv = new THREE.Mesh(new THREE.SphereGeometry(0.012, 4, 3), UPM.armor); rv.position.set((r / 5 - 0.5) * L * 0.6, pl.position.y + 0.02, pl.position.z + sd * 0.014); g.add(rv); } });
+  for (let k = 0; k < Math.min(st, 3) * 2; k++) { const w = new THREE.Mesh(new THREE.BoxGeometry(L * 0.12, 0.09, hz * 0.9), UPM.ram);
+    w.position.set((k / Math.max(1, st * 2 - 1) - 0.5) * L * 0.45, top + 0.02, 0); w.scale.y = 0.6; w.rotation.z = (k % 2 ? 1 : -1) * 0.35; w.castShadow = true; g.add(w); }
+  if (cr) { [-1, 1].forEach((sd) => [0.18, -0.12].forEach((x) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), UPM.boat);
+      b.scale.set(1.8, 0.7, 0.7); b.position.set(x * L, top, sd * (hz * 0.85)); g.add(b); }));
+    for (let c = 0; c < 4 * cr; c++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.05, 6), UPM.crew); m.position.set(rand(-0.35, 0.35) * L, top + 0.02, rand(-0.5, 0.5) * hz); g.add(m); } }
+  return g;
+}
+function decoratePlane(g, lvl, style) {
+  if (lvl < 2 || style === 'stealth') { if (lvl >= 3) { const s = box(0.5, 0.065, 0.06, UPM.gold); s.position.set(0, 0.04, 0); g.add(s); } return g; }
+  [-0.38, 0.38].forEach((z) => { const m = cyl(0.025, 0.025, 0.32, UPM.armor, 8); m.rotation.z = Math.PI / 2; m.position.set(0.12, -0.06, z); g.add(m);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.07, 8), UPM.gold); tip.rotation.z = -Math.PI / 2; tip.position.set(0.31, -0.06, z); g.add(tip); });
+  if (lvl >= 3) { [-0.2, 0.2].forEach((z) => { const t = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), UPM.armor); t.scale.set(3, 1, 1); t.position.set(0.05, -0.07, z); g.add(t); });
+    const s = box(0.6, 0.02, 0.05, UPM.gold); s.position.set(-0.05, 0.075, 0); g.add(s); }
+  return g;
+}
+
 function planeMesh(style) {
   const g = new THREE.Group(), dark = M.dark, body = new THREE.MeshStandardMaterial({ color: style === 'stealth' ? 0x1b1e24 : 0x6d7883, metalness: 0.5, roughness: 0.5 });
   if (style === 'stealth') { const sh = new THREE.Shape(); sh.moveTo(0.8, 0); sh.lineTo(-0.5, 1.1); sh.lineTo(-0.35, 0.4); sh.lineTo(-0.55, 0.2); sh.lineTo(-0.4, 0); sh.lineTo(-0.55, -0.2); sh.lineTo(-0.35, -0.4); sh.lineTo(-0.5, -1.1); sh.lineTo(0.8, 0);
@@ -774,8 +799,8 @@ function shipVisible(G, p, i) { return p === me || G.status === 'over' || G.sunk
 function syncShips(G, animate) {
   const want = new Set();
   G.players.forEach((P, p) => P.fleet.forEach((s, i) => { if (!shipVisible(G, p, i)) return; const k = p + '-' + i; want.add(k);
-    let g = shipMeshes.get(k); const sig = JSON.stringify(s.cells) + (P.skin || '') + (s.style || '');
-    if (!g || g.userData.sig !== sig) { if (g) shipGroup.remove(g); g = buildShip(s.k, s.cells.length, FR.COLORS[p], P.skin, s.style); g.userData.sig = sig; placeShip(g, s); shipGroup.add(g); shipMeshes.set(k, g); }
+    let g = shipMeshes.get(k); const sig = JSON.stringify(s.cells) + (P.skin || '') + (s.style || '') + (s.def | 0) + (s.stealth | 0) + (s.crew | 0);
+    if (!g || g.userData.sig !== sig) { if (g) shipGroup.remove(g); g = buildShip(s.k, s.cells.length, FR.COLORS[p], P.skin, s.style); decorateShip(g, s); g.userData.sig = sig; placeShip(g, s); shipGroup.add(g); shipMeshes.set(k, g); }
     const sunk = G.sunk.some((q) => q.p === p && q.i === i);
     if (sunk && !g.userData.sunk) { g.userData.sunk = true; g.userData.roll = (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.5); if (!animate) g.userData.sinkK = 1; } }));
   for (const [k, g] of shipMeshes) if (!want.has(k)) { shipGroup.remove(g); shipMeshes.delete(k); }
@@ -1162,6 +1187,39 @@ function renderMe() {
 }
 
 /* ======================= HANGAR ======================= */
+/* ---------- Hangar 3D viewer ---------- */
+const HV = {
+  r: null, sc: null, cam: null, obj: null, subj: null, prevSkin: null, t: 0, run: false, drag: null, yaw: 0.6,
+  init() { if (this.r) return true; try {
+    const cvs = $('#hvCanvas'); this.r = new THREE.WebGLRenderer({ canvas: cvs, antialias: true, alpha: true }); this.r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    this.r.outputEncoding = THREE.sRGBEncoding; this.sc = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(32, 2, 0.1, 100);
+    this.sc.add(new THREE.HemisphereLight(0xcfe2ff, 0x1a2230, 0.9)); const d = new THREE.DirectionalLight(0xfff0dc, 1.4); d.position.set(-4, 6, 5); this.sc.add(d); const r2 = new THREE.DirectionalLight(0x6a8cff, 0.5); r2.position.set(5, 3, -4); this.sc.add(r2);
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(4, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x0a1828).convertSRGBToLinear() })); pad.rotation.x = -Math.PI / 2; pad.position.y = -0.02; this.sc.add(pad);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(3.6, 3.68, 64), new THREE.MeshBasicMaterial({ color: 0x2c6aa0 })); ring.rotation.x = -Math.PI / 2; this.sc.add(ring);
+    cvs.addEventListener('pointerdown', (e) => { this.drag = e.clientX; cvs.setPointerCapture(e.pointerId); });
+    cvs.addEventListener('pointermove', (e) => { if (this.drag == null) return; this.yaw += (e.clientX - this.drag) * 0.01; this.drag = e.clientX; });
+    cvs.addEventListener('pointerup', () => { this.drag = null; }); cvs.addEventListener('pointercancel', () => { this.drag = null; });
+    return true; } catch (e) { this.r = null; return false; } },
+  owned() { const p = PROF.p, out = []; Object.keys(p.ships || {}).forEach((sid) => { if (FR.HULLS[sid]) out.push({ kind: 'ship', id: sid }); }); Object.keys(p.planes || {}).forEach((id) => out.push({ kind: 'plane', id })); return out; },
+  show(subj, skin) { if (!this.init()) { $('#hview').classList.add('hide'); return; } $('#hview').classList.remove('hide'); const p = PROF.p;
+    if (subj) this.subj = subj; if (!this.subj) this.subj = this.owned()[0]; if (!this.subj) return; this.prevSkin = skin || null; const sk = skin || p.skin;
+    if (this.obj) this.sc.remove(this.obj); let g, label, sub;
+    if (this.subj.kind === 'ship') { const h = FR.HULLS[this.subj.id], own = p.ships[this.subj.id], st = FR.shipStats(own ? { sid: this.subj.id, ...own } : { sid: this.subj.id }), len = FR.CLASSES[h.cls].len;
+      g = buildShip(h.cls, len, 0x45a0ff, sk, h.style); decorateShip(g, st); g.position.x = 0; this.fit = len;
+      label = h.n; sub = (own ? '' : 'Not owned yet · ') + 'Armour ' + st.def + ' · Stealth ' + st.stealth + (st.crew ? ' · Damage crew' : '') + (skin && skin !== p.skin ? ' · preview: ' + META.SKINS.find((k) => k.id === skin).n : ''); }
+    else { const A = FR.AIRCRAFT[this.subj.id], lv = (p.planes[this.subj.id] || { lvl: 1 }).lvl; g = new THREE.Group(); const pm = planeMesh(A.style); decoratePlane(pm, lv, A.style); pm.scale.setScalar(1.6); pm.position.y = 0.6; g.add(pm); this.fit = 3.2;
+      label = A.n + (lv > 1 ? ' ' + ['', '', 'II', 'III'][lv] : ''); sub = lv >= 3 ? 'Fully upgraded: missiles, drop tanks, gold trim' : lv === 2 ? 'Upgraded: wing missiles fitted' : 'Standard fit. Upgrade to add hardpoints.'; }
+    this.obj = g; this.sc.add(g); $('#hvName').textContent = label; $('#hvSub').textContent = sub;
+    if (!this.run) { this.run = true; this.loop(); } },
+  step(d) { const o = this.owned(); if (!o.length) return; let i = o.findIndex((x) => this.subj && x.kind === this.subj.kind && x.id === this.subj.id); i = (i + d + o.length) % o.length; SFX.click(); this.show(o[i]); },
+  loop() { if ($('#hangar').classList.contains('hide') || !this.r) { this.run = false; return; } requestAnimationFrame(() => this.loop());
+    const cvs = this.r.domElement, w = cvs.clientWidth, h = cvs.clientHeight; if (cvs.width !== Math.round(w * this.r.getPixelRatio())) { this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    this.t += 0.016; if (this.drag == null) this.yaw += 0.006; const R = 1.6 + this.fit * 0.95; this.cam.position.set(Math.sin(this.yaw) * R, R * 0.45, Math.cos(this.yaw) * R); this.cam.lookAt(0, 0.15, 0);
+    if (this.obj) { this.obj.position.y = Math.sin(this.t * 1.2) * 0.02; this.obj.rotation.z = Math.sin(this.t * 0.9) * 0.015; }
+    this.r.render(this.sc, this.cam); },
+};
+$('#hvPrev').addEventListener('click', () => HV.step(-1)); $('#hvNext').addEventListener('click', () => HV.step(1));
+
 let htab = 'record';
 function swatch(id, w = 144, h = 80) { const c = document.createElement('canvas'); c.width = w; c.height = h; META.drawSkin(c.getContext('2d'), w, h, id, false); return c; }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -1188,6 +1246,10 @@ async function renderHangar() {
   $('#hGold').textContent = PROF.p.gold.toLocaleString() + ' gold';
   $$('#htabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === htab));
   const body = $('#hbody'); body.textContent = ''; const p = PROF.p, s = p.stats, R = META.RANKS, r = META.rankOf(p.xp);
+  if (['shipyard', 'air', 'camo'].includes(htab)) { const want = htab === 'air' ? 'plane' : htab === 'shipyard' ? 'ship' : null; let sj = HV.subj;
+    if (want && (!sj || sj.kind !== want)) sj = HV.owned().find((x) => x.kind === want) || (want === 'plane' ? { kind: 'plane', id: Object.keys(FR.AIRCRAFT)[0] } : null);
+    HV.show(sj); body.appendChild(el('p', 'note', htab === 'camo' ? 'Tap any camo to try it on. Tap one you own to paint your fleet. Drag the model to turn it.' : 'Tap View on any ' + (want === 'plane' ? 'aircraft' : 'ship') + ' to see it. Upgrades you buy are fitted on the model.')); }
+  else $('#hview').classList.add('hide');
   if (htab === 'record') {
     const head = el('div', 'it'); const ins = el('span'); ins.innerHTML = META.insignia(r, 64); head.appendChild(ins);
     const tx = el('span', 'tx'); tx.appendChild(el('b', null, p.name + ' · ' + R[r].n)); tx.appendChild(el('small', null, p.xp + ' merit' + (R[r + 1] ? ' · next: ' + R[r + 1].n + ' at ' + R[r + 1].xp : ''))); head.appendChild(tx); body.appendChild(head);
@@ -1208,6 +1270,7 @@ async function renderHangar() {
         const tx = el('span', 'tx'); tx.appendChild(el('b', null, h.n));
         tx.appendChild(el('small', null, h.d + ' Armour ' + st.def + ', stealth ' + st.stealth + (st.crew ? ', damage crew' : '') + '.'));
         const acts = el('div', 'acts');
+        const vw = el('button', null, 'View'); vw.onclick = () => { SFX.click(); HV.show({ kind: 'ship', id: sid }); $('#hview').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }; acts.appendChild(vw);
         if (!own) { const bb = el('button', 'buy', h.price + ' gold'); bb.disabled = p.gold < h.price; bb.onclick = () => shopBuy('ship', sid); acts.appendChild(bb); }
         else {
           [['armor', 'Armour'], ['stealth', 'Stealth'], ['crew', 'Damage crew']].forEach(([tr, label]) => {
@@ -1233,7 +1296,7 @@ async function renderHangar() {
       const cd = A.cd ? 'Refuels in ' + Math.max(2, A.cd - ((own ? own.lvl : 1) - 1)) + ' turns.' : 'Always on.';
       const it = item({ title: A.n + (own && own.lvl > 1 ? ' ' + ['', '', 'II', 'III'][own.lvl] : ''), sub: A.d + ' ' + cd, tag: !own ? 'for sale' : eq ? 'favourite' : 'tap to favourite', ok: eq, on: eq,
         onClick: own ? () => { if (eq) p.loadout = p.loadout.filter((x) => x !== 'p:' + id); else { if (p.loadout.length >= 4) p.loadout.shift(); p.loadout.push('p:' + id); } SFX.click(); PROF.save(); renderHangar(); } : null });
-      const acts = el('div', 'acts');
+      const acts = el('div', 'acts'); const vw = el('button', null, 'View'); vw.onclick = (e) => { e.stopPropagation(); SFX.click(); HV.show({ kind: 'plane', id }); $('#hview').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }; acts.appendChild(vw);
       if (!own) { const pr = META.planePrice(id, 1); const b = el('button', 'buy', pr + ' gold'); b.disabled = p.gold < pr; b.onclick = (e) => { e.stopPropagation(); shopBuy('plane', id); }; acts.appendChild(b); }
       else if (own.lvl < 3 && A.cd) { const pr = META.planePrice(id, own.lvl + 1); const b = el('button', 'buy', 'Upgrade to ' + ['', '', 'II', 'III'][own.lvl + 1] + ' · ' + pr); b.disabled = p.gold < pr; b.onclick = (e) => { e.stopPropagation(); shopBuy('planeup', id); }; acts.appendChild(b); }
       if (acts.children.length) it.querySelector('.tx').appendChild(acts);
@@ -1249,7 +1312,8 @@ async function renderHangar() {
   } else if (htab === 'camo') {
     META.SKINS.forEach((k) => { const un = p.unlocked.skins.includes(k.id), ch = chFor({ skin: k.id });
       const it = item({ title: k.n, sub: un ? (p.skin === k.id ? 'Painted on your fleet' : 'Tap to paint your fleet') : k.price ? 'Paint shop special' : k.camp ? 'Prize for finishing the campaign' : 'Prize for: ' + (ch ? ch.d : ''), left: swatch(k.id), tag: un ? (p.skin === k.id ? 'equipped' : 'owned') : k.price ? 'for sale' : 'locked', ok: un, on: p.skin === k.id, lock: !un && !k.price,
-        onClick: un ? () => { p.skin = k.id; SFX.click(); PROF.save(); showDemo(); renderHangar(); } : null });
+        onClick: un ? () => { p.skin = k.id; SFX.click(); PROF.save(); showDemo(); renderHangar(); } : () => { SFX.click(); HV.show(HV.subj && HV.subj.kind === 'ship' ? HV.subj : HV.owned().find((x) => x.kind === 'ship'), k.id); $('#hview').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
+      if (!un) it.classList.add('tryon');
       if (!un && k.price) { const b = el('button', 'buy', k.price + ' gold'); b.disabled = p.gold < k.price; b.style.justifySelf = 'start'; b.style.marginTop = '6px'; b.onclick = () => shopBuy('skin', k.id); it.querySelector('.tx').appendChild(b); }
       body.appendChild(it); });
   } else if (htab === 'daily') {
@@ -1956,5 +2020,5 @@ Object.assign(camGoal, { r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); Object.assig
 renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); })();
-window.__fr = { get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT, get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__fr = { get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
