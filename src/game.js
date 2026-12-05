@@ -39,7 +39,7 @@ const SFX = {
       b0 = 0.99765 * b0 + x * 0.099046; b1 = 0.963 * b1 + x * 0.2965164; b2 = 0.57 * b2 + x * 1.0526913; p[i] = (b0 + b1 + b2 + x * 0.1848) * 0.11;
       lastB = (lastB + 0.02 * x) / 1.02; br[i] = lastB * 3.5; }
     this.noise = this.white;
-    this.ambient();
+    this.ambient(); this.loadSamples();
   },
   // Pan the next sounds by a world position (left/right on screen).
   at(v) { if (!v || !this.ctx) { this.panV = 0; return this; } const p = v.clone().project(camera); this.panV = Math.max(-0.85, Math.min(0.85, p.x * 0.8)); return this; },
@@ -68,28 +68,43 @@ const SFX = {
     wave('brown', 420, 0.1, 0.09, 0); wave('pink', 900, 0.025, 0.13, 1.7); wave('brown', 160, 0.08, 0.05, 2.9);
   },
   ok() { return this.ctx && this.on; },
+  // Real recorded effects (sfx/manifest.js lists them). Each effect falls back to synthesis when no file is present.
+  buf: {}, async loadSamples() {
+    const man = window.SFX_FILES || {}; const c = this.ctx; if (!c) return;
+    for (const [k, files] of Object.entries(man)) for (const f of files) {
+      try { const ab = await fetch('sfx/' + f).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); });
+        const b = await new Promise((res, rej) => c.decodeAudioData(ab, res, rej)); (this.buf[k] = this.buf[k] || []).push(b); } catch (e) {} }
+  },
+  sample(k, o = {}) {
+    const arr = this.buf[k]; if (!arr || !arr.length) return false; if (!this.ok()) return true;
+    const c = this.ctx, b = arr[Math.floor(Math.random() * arr.length)], s = c.createBufferSource(), g = c.createGain();
+    s.buffer = b; s.playbackRate.value = (o.rate || 1) * (0.93 + Math.random() * 0.14); g.gain.value = (o.gain || 1) * (0.85 + Math.random() * 0.2);
+    if (o.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; s.connect(f); f.connect(g); } else s.connect(g);
+    this.out(g, o.wet == null ? 0.3 : o.wet); const t = c.currentTime + (o.delay || 0); s.start(t, 0); if (o.dur) { g.gain.setValueAtTime(g.gain.value, t + o.dur - 0.3); g.gain.linearRampToValueAtTime(0.0001, t + o.dur); s.stop(t + o.dur); }
+    return true;
+  },
   click() { if (!this.ok()) return; const t = this.ctx.currentTime; this.panV = 0; this.layer(t, 'white', 'bandpass', 3200, 3200, 0, 0.001, 0.25, 0.03, 2, 0); this.tone(t, 'sine', 1400, 900, 0.03, 0.001, 0.05, 0.04, 0); },
   // Naval gun: sharp crack, chest-thump body, sub boom, and echoes rolling off the water.
-  cannon() { if (!this.ok()) return; const t = this.ctx.currentTime;
+  cannon() { if (this.sample('cannon', { gain: 1, wet: 0.45 })) return; if (!this.ok()) return; const t = this.ctx.currentTime;
     this.layer(t, 'white', 'highpass', 1800, 1800, 0, 0.001, 1.0, 0.05, 0.7, 0.2);
     this.layer(t, 'brown', 'lowpass', 1400, 120, 0.5, 0.002, 1.4, 0.9, 0.9, 0.5);
     this.tone(t, 'sine', 62, 34, 0.35, 0.003, 0.9, 0.5, 0.2);
     [0.42, 0.9, 1.5].forEach((d, i) => this.layer(t + d, 'brown', 'lowpass', 600, 200, 0.6, 0.03, 0.35 / (i + 1), 0.9, 0.7, 0.6)); },
   // Incoming shell: rushing air that rises and Doppler-drops as it passes.
-  whistle(d) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime + d * 0.25, dd = d * 0.75;
+  whistle(d) { if (this.sample('incoming', { gain: 0.7, delay: Math.max(0, d - 1.4), wet: 0.2 })) return; if (!this.ok()) return; const c = this.ctx, t = c.currentTime + d * 0.25, dd = d * 0.75;
     const n = this.src(false, 'pink'), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.Q.value = 4;
     f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(2600, t + dd * 0.8); f.frequency.exponentialRampToValueAtTime(900, t + dd);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + dd * 0.85); g.gain.exponentialRampToValueAtTime(0.0001, t + dd);
     n.connect(f); f.connect(g); this.out(g, 0.2); n.start(t, Math.random() * 3); n.stop(t + dd + 0.05); },
   // Hit: blast front, rolling fireball, crackling fire and debris falling into the sea.
-  boom(big = 1) { if (!this.ok()) return; const t = this.ctx.currentTime;
+  boom(big = 1) { if (this.sample('explosion', { gain: big, wet: 0.5 })) { if (big >= 1) this.sample('debris', { gain: 0.5, delay: 0.6 }); return; } if (!this.ok()) return; const t = this.ctx.currentTime;
     this.layer(t, 'white', 'highpass', 1200, 1200, 0, 0.001, 0.9 * big, 0.08, 0.7, 0.3);
     this.layer(t, 'brown', 'lowpass', 4000, 90, 1.8, 0.004, 1.6 * big, 2.2, 0.8, 0.7);
     this.tone(t, 'sine', 48, 24, 1.0, 0.004, 1.0 * big, 1.3, 0.2);
     for (let i = 0; i < 18; i++) { const tt = t + 0.05 + Math.random() * 1.6; this.layer(tt, 'white', 'bandpass', 900 + Math.random() * 4000, 900 + Math.random() * 4000, 0, 0.001, 0.12 + Math.random() * 0.2, 0.02 + Math.random() * 0.05, 3, 0.3); }
     for (let i = 0; i < 4; i++) { const tt = t + 0.7 + Math.random() * 1.2; this.layer(tt, 'pink', 'bandpass', 1500, 600, 0.4, 0.01, 0.12, 0.35, 0.8, 0.3); } },
   // Shell into water: thud, roaring column, rain of spray and bubbles.
-  splash() { if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+  splash() { if (this.sample('splash', { gain: 0.9, wet: 0.35 })) return; if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
     this.layer(t, 'brown', 'lowpass', 900, 200, 0.15, 0.002, 1.0, 0.25, 0.8, 0.2);
     const n = this.src(false, 'pink'), f = c.createBiquadFilter(), g = c.createGain(), am = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
     f.type = 'bandpass'; f.Q.value = 0.6; f.frequency.setValueAtTime(1600, t); f.frequency.exponentialRampToValueAtTime(700, t + 1.2);
@@ -98,21 +113,21 @@ const SFX = {
     this.layer(t + 0.45, 'white', 'bandpass', 5000, 3000, 1, 0.1, 0.22, 1.0, 0.5, 0.3);
     for (let i = 0; i < 8; i++) { const tt = t + 0.3 + Math.random() * 1.1, fr = 250 + Math.random() * 700; this.tone(tt, 'sine', fr, fr * 2.4, 0.05, 0.003, 0.04, 0.05, 0.1); } },
   // Armour deflection: heavy metallic ring.
-  clang() { if (!this.ok()) return; const t = this.ctx.currentTime;
+  clang() { if (this.sample('clang', { gain: 0.9, wet: 0.4 })) return; if (!this.ok()) return; const t = this.ctx.currentTime;
     this.layer(t, 'white', 'highpass', 2500, 2500, 0, 0.001, 0.8, 0.05, 0.7, 0.2);
     [[311, 1.6], [737, 1.1], [1287, 0.8], [2003, 0.5]].forEach(([f, d], i) => this.tone(t, 'sine', f, f * 0.995, d, 0.002, 0.22 / (i + 1), d, 0.4)); },
-  ping() { if (!this.ok()) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  ping() { if (this.sample('sonar', { gain: 0.8, wet: 0.5 })) return; if (!this.ok()) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
     const dl = c.createDelay(), fb = c.createGain(), lp = c.createBiquadFilter(); dl.delayTime.value = 0.38; fb.gain.value = 0.42; lp.type = 'lowpass'; lp.frequency.value = 1800;
     o.type = 'sine'; o.frequency.setValueAtTime(1180, t); o.frequency.exponentialRampToValueAtTime(1100, t + 1); this.env(g, t, 0.004, 0.28, 1.4);
     o.connect(g); g.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(this.master); this.out(g, 0.6); o.start(t); o.stop(t + 1.5); },
-  jet(d) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+  jet(d) { if (this.sample('jet', { gain: 1, wet: 0.3, dur: Math.max(d, 2.2) })) return; if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
     const n = this.src(false, 'brown'), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.Q.value = 0.9;
     f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(1500, t + d * 0.45); f.frequency.exponentialRampToValueAtTime(260, t + d);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1.2, t + d * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     n.connect(f); f.connect(g); this.out(g, 0.35); n.start(t, Math.random() * 3); n.stop(t + d + 0.1);
     this.layer(t, 'pink', 'highpass', 3000, 3000, 0, d * 0.45, 0.15, d * 0.55, 0.7, 0.2); },
   // Ship going down: hull groaning, bulkheads bursting, steam venting, air bubbling up.
-  groan() { if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+  groan() { this.sample('horn', { gain: 0.6, wet: 0.6 }); if (this.sample('sinking', { gain: 1, wet: 0.5, delay: 0.3 })) return; if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
     for (let k = 0; k < 3; k++) { const tt = t + k * 0.9 + Math.random() * 0.3, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), w = c.createOscillator(), wg = c.createGain();
       o.type = 'sawtooth'; o.frequency.setValueAtTime(55 + Math.random() * 30, tt); o.frequency.linearRampToValueAtTime(38 + Math.random() * 20, tt + 1.4);
       w.frequency.value = 3 + Math.random() * 4; wg.gain.value = 6; w.connect(wg); wg.connect(o.frequency);
@@ -122,7 +137,8 @@ const SFX = {
     this.layer(t + 0.6, 'white', 'highpass', 4000, 2500, 2, 0.2, 0.18, 2.0, 0.5, 0.3);
     [0.5, 1.6].forEach((d) => this.boom(0.45));
     for (let i = 0; i < 22; i++) { const tt = t + 1 + Math.random() * 3, fr = 120 + Math.random() * 400; this.tone(tt, 'sine', fr, fr * 2.6, 0.08, 0.004, 0.07, 0.09, 0.2); } },
-  splashSmall() { if (!this.ok()) return; const t = this.ctx.currentTime; this.layer(t, 'pink', 'bandpass', 1400, 600, 0.4, 0.01, 0.25, 0.45, 0.8, 0.2); },
+  missile() { if (this.sample('missile', { gain: 0.9, wet: 0.35 })) return; this.jet(1.2); },
+  splashSmall() { if (this.sample('splashSmall', { gain: 0.5, wet: 0.2 })) return; if (!this.ok()) return; const t = this.ctx.currentTime; this.layer(t, 'pink', 'bandpass', 1400, 600, 0.4, 0.01, 0.25, 0.45, 0.8, 0.2); },
   notes(seq, type = 'triangle', gap = 0.14, vol = 0.22) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
     seq.forEach((fr, i) => { const tt = t + i * gap, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = fr;
       this.env(g, tt, 0.01, vol, i === seq.length - 1 ? 1.4 : 0.35); o.connect(g); this.out(g, 0.5); o.start(tt); o.stop(tt + 1.6); }); },
@@ -746,7 +762,7 @@ async function playEvents(evs, G, prev) {
     else if (ev.t === 'air') { toast(nm(ev.by) + ' calls an airstrike'); await airFly(ev); }
     else if (ev.t === 'cluster') { toast(nm(ev.by) + ' drops a cluster bomb'); const from = launchPoint(prev, ev.by), c = cell(ev.x + 0.5, ev.y + 0.5); c.y = 1.2; SFX.cannon(); SFX.whistle(1.1); await fly(from, c, 1.1, 3);
       for (let i = 0; i < 30; i++) FX.spawn(1, c.clone(), V(rand(-2, 2), rand(-1, 1), rand(-2, 2)), 0.5, 0.12); }
-    else if (ev.t === 'thunder') { toast(nm(ev.by) + ' unleashes a thunder strike', '#ff7a2f'); SFX.jet(1.6);
+    else if (ev.t === 'thunder') { toast(nm(ev.by) + ' unleashes a thunder strike', '#ff7a2f'); SFX.missile(); setTimeout(() => SFX.missile(), 250);
       const cs = ev.cells.length ? ev.cells : [[ev.x, ev.y]]; await Promise.all(cs.slice(0, 5).map(([x, y], i) => wait(i * 140).then(() => { const to = cell(x, y); to.y = 0.15; const from = to.clone().add(V(rand(-6, 6), 14, rand(-6, 6))); return fly(from, to, 0.9, 0.5); }))); }
     else if (ev.t === 'torpedo') { toast(nm(ev.by) + ' fires a torpedo'); const [dx, dy] = { e: [1, 0], w: [-1, 0], s: [0, 1], n: [0, -1] }[ev.dir] || [1, 0];
       let last = ev.path[0]; for (let j = ei + 1; j < evs.length && (evs[j].t === 'hit' || evs[j].t === 'miss' || evs[j].t === 'sunk' || evs[j].t === 'elim'); j++) if (evs[j].t === 'hit' || evs[j].t === 'miss') last = [evs[j].x, evs[j].y];
@@ -959,7 +975,10 @@ const PROF = {
   async load() {
     let p = META.fixProfile(this.local() || { name: store.get('fr-name') || 'Captain' });
     if (BK.db && BK.uid) { try { const s = await BK.db.doc('profiles/' + BK.uid).get(); if (s.exists) { const r = META.fixProfile(s.data()); if (r.xp >= p.xp) p = r; } } catch (e) {} }
-    this.p = p; const lg = META.login(p); META.claimNew(p); this.save();
+    this.p = p; if (!p.tag) p.tag = Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
+    p.friends = Array.isArray(p.friends) ? p.friends.slice(0, 40) : []; p.recent = Array.isArray(p.recent) ? p.recent.slice(0, 12) : [];
+    if (p.nameSet == null) p.nameSet = !!(p.name && p.name !== 'Captain' && (p.stats || {}).games > 0);
+    const lg = META.login(p); META.claimNew(p); this.save();
     if (lg) setTimeout(() => toast('Day ' + lg.streak + ' login streak: +' + lg.xp + ' merit', '#ffc53d', 3000), 800);
   },
   save() { const p = this.p; p.rank = META.rankOf(p.xp); store.set('fr-profile', JSON.stringify(p));
@@ -1083,17 +1102,20 @@ const CHAT = {
   badge() { $('#unread').textContent = this.unread; $('#unread').classList.toggle('hide', !this.unread); },
   visible(m) { return m.to === 'all' || m.to === myId() || m.from === myId(); },
   add(m, announce) { if (this.seen.has(m.id)) return; this.seen.add(m.id); if (!this.visible(m)) return; this.list.push(m); this.list.sort((a, b) => a.at - b.at); if (this.list.length > 60) this.list.shift();
-    if (announce && m.from !== myId()) { const pv = m.to !== 'all'; SFX.radio(); if (!this.open) { this.unread++; this.badge(); }
-      toast((pv ? 'Private from ' : '') + m.name + ': ' + m.text, pv ? '#ffd23f' : false, 3500);
-      setTimeout(() => SFX.speak((pv ? 'Private message from ' : 'Broadcast from ') + m.name + '. ' + m.text), 350); }
+    if (announce && m.from !== myId()) { const pv = m.to !== 'all'; if (!this.open) { this.unread++; this.badge(); }
+      if (m.voice) { toast((pv ? 'Private radio from ' : 'Radio: ') + m.name, pv ? '#ffd23f' : '#45e08a', 2500); RADIOFX.enqueue(m); }
+      else { SFX.radio(); toast((pv ? 'Private from ' : '') + m.name + ': ' + m.text, pv ? '#ffd23f' : false, 3500);
+        if (store.get('fr-tts') === 'on') setTimeout(() => SFX.speak(m.name + '. ' + m.text), 350); } }
     this.render(); },
   render() { const box = $('#msgs'); box.textContent = '';
-    if (!this.list.length) box.appendChild(el('p', 'note', 'Radio is quiet. Broadcasts are read aloud to every captain; private messages go to one.'));
+    if (!this.list.length) box.appendChild(el('p', 'note', 'Radio is quiet. Hold the Talk button to send your voice to everyone or to one captain.'));
     this.list.forEach((m) => { const d = el('div', 'm' + (m.to !== 'all' ? ' pv' : ' bc')); d.style.setProperty('--c', FR.COLORS[m.seat] || '#888');
-      const who = el('b', null, m.name); d.appendChild(who); d.appendChild(document.createTextNode(': ' + m.text));
+      const who = el('b', null, m.name); d.appendChild(who);
+      if (m.voice) { d.appendChild(document.createTextNode(': voice message, ' + Math.round(m.dur || 1) + 's ')); const pb = el('button', 'vplay', 'Play'); pb.onclick = () => { audioOn(); RADIOFX.enqueue(m, true); }; d.appendChild(pb); }
+      else d.appendChild(document.createTextNode(': ' + m.text));
       d.appendChild(el('small', null, m.to === 'all' ? 'Broadcast' : m.from === myId() ? 'Private to ' + nameOf(m.to) : 'Private to you')); box.appendChild(d); });
     box.scrollTop = box.scrollHeight; },
-  targets() { const sel = $('#chatTo'); const cur = sel.value; sel.textContent = ''; const o = el('option', null, 'Everyone (broadcast, read aloud)'); o.value = 'all'; sel.appendChild(o);
+  targets() { const sel = $('#chatTo'); const cur = sel.value; sel.textContent = ''; const o = el('option', null, 'Everyone (broadcast)'); o.value = 'all'; sel.appendChild(o);
     const G = latest; const ps = G ? G.players : mode === 'online' ? NET.roster : [];
     ps.forEach((p, i) => { if (i === me) return; const id = p.bot ? 'bot' + i : p.id; if (mode === 'online' && p.bot) return; const op = el('option', null, 'Private: ' + p.name); op.value = id; sel.appendChild(op); });
     if ([...sel.options].some((x) => x.value === cur)) sel.value = cur; },
@@ -1105,7 +1127,78 @@ const CHAT = {
       setTimeout(() => { const pr = botP(G.players[seat].name); const line = pr.reply[Math.floor(Math.random() * pr.reply.length)];
         this.add({ id: 'l' + Math.random(), from: 'bot' + seat, name: G.players[seat].name, seat, to: to === 'all' ? 'all' : myId(), text: line, at: Date.now() }, true); }, 1400); }
     $('#chatIn').value = ''; },
+  sendVoice(b64, mime, dur) { const to = $('#chatTo').value || 'all';
+    const m = { id: 'v' + Math.random(), from: myId(), name: PROF.p.name, seat: me, to, text: '(voice)', voice: b64, mime, dur, at: Date.now() };
+    if (mode === 'online') NET.sendVoice(to, b64, mime, dur);
+    else { this.add(m, false); toast('Radio check: this is how you sound to other captains', '#45e08a', 2500); RADIOFX.enqueue(m, true); } },
 };
+
+/* ---------- Navy radio: real voices through a ship's radio ---------- */
+const RADIOFX = {
+  q: [], busy: false,
+  enqueue(m, force) { if (!SFX.ctx) return; this.q.push(m); this.next(); },
+  async next() { if (this.busy || !this.q.length) return; this.busy = true; const m = this.q.shift();
+    try { await this.play(m); } catch (e) { toast('Could not play that radio message'); }
+    this.busy = false; this.next(); },
+  async play(m) {
+    const c = SFX.ctx; if (!c) return; const bin = atob(m.voice); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const buf = await new Promise((res, rej) => c.decodeAudioData(u8.buffer, res, rej));
+    const t = c.currentTime + 0.25;
+    // squelch open: static burst + click
+    SFX.panV = 0; SFX.layer(t - 0.22, 'white', 'bandpass', 2200, 2200, 0, 0.005, 0.35, 0.18, 0.8, 0); SFX.tone(t - 0.05, 'square', 1450, 1450, 0, 0.002, 0.08, 0.05, 0);
+    const src = c.createBufferSource(); src.buffer = buf;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; hp.Q.value = 0.8;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2900; lp.Q.value = 0.9;
+    const mid = c.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1500; mid.gain.value = 6; mid.Q.value = 1;
+    const ws = c.createWaveShaper(); const curve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 3.2) * 0.9; } ws.curve = curve;
+    const pre = c.createGain(); pre.gain.value = 2.2; const comp = c.createDynamicsCompressor(); comp.threshold.value = -28; comp.ratio.value = 10;
+    const out = c.createGain(); out.gain.value = 1.1;
+    src.connect(hp); hp.connect(mid); mid.connect(pre); pre.connect(ws); ws.connect(lp); lp.connect(comp); comp.connect(out); out.connect(SFX.master);
+    // radio hiss bed for the length of the transmission
+    const hiss = SFX.src(true, 'pink'), hf = c.createBiquadFilter(), hg = c.createGain(); hf.type = 'bandpass'; hf.frequency.value = 2400; hf.Q.value = 0.6; hg.gain.value = 0.05;
+    hiss.connect(hf); hf.connect(hg); hg.connect(SFX.master); hiss.start(t, Math.random() * 3); hiss.stop(t + buf.duration + 0.05);
+    if (MUSIC.g) MUSIC.g.gain.setTargetAtTime(MUSIC.on ? 0.05 : 0, c.currentTime, 0.1);
+    src.start(t); $('#onair').textContent = m.name + ' on the radio'; $('#onair').classList.remove('hide');
+    await new Promise((r) => setTimeout(r, (buf.duration + 0.3) * 1000));
+    // over: double "roger" beep and squelch tail
+    const e = c.currentTime; SFX.tone(e, 'sine', 1200, 1200, 0, 0.003, 0.12, 0.07, 0); SFX.tone(e + 0.1, 'sine', 900, 900, 0, 0.003, 0.12, 0.08, 0);
+    SFX.layer(e + 0.18, 'white', 'bandpass', 2200, 1800, 0.2, 0.005, 0.25, 0.22, 0.8, 0);
+    if (MUSIC.g) MUSIC.g.gain.setTargetAtTime(MUSIC.on ? 0.2 : 0, c.currentTime + 0.4, 0.3);
+    $('#onair').classList.add('hide'); await wait(450);
+  },
+};
+const VOICE = {
+  rec: null, stream: null, chunks: [], t0: 0, timer: null,
+  supported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); },
+  async start() {
+    if (this.rec) return; audioOn();
+    if (!this.supported()) { toast('Voice radio needs the Fleet Royale app on a phone'); return; }
+    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { toast('Microphone permission is needed for voice radio'); return; }
+    const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/mp4'].find((x) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x)) || '';
+    try { this.rec = new MediaRecorder(this.stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 }); } catch (e) { this.release(); toast('Recording is not supported here'); return; }
+    this.chunks = []; this.rec.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data); };
+    this.rec.start(); this.t0 = Date.now(); SFX.panV = 0; SFX.tone(SFX.ctx.currentTime, 'square', 1450, 1450, 0, 0.002, 0.06, 0.05, 0); buzz(25);
+    $$('.ptt').forEach((b) => b.classList.add('rec')); $('#onair').textContent = 'Transmitting… release to send'; $('#onair').classList.remove('hide');
+    this.timer = setTimeout(() => this.stop(), 10000);
+  },
+  release() { if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; } },
+  async stop(cancel) {
+    if (!this.rec) return; clearTimeout(this.timer); const rec = this.rec; this.rec = null;
+    $$('.ptt').forEach((b) => b.classList.remove('rec')); $('#onair').classList.add('hide');
+    await new Promise((r) => { rec.onstop = r; try { rec.stop(); } catch (e) { r(); } }); this.release();
+    const dur = (Date.now() - this.t0) / 1000; if (cancel || dur < 0.5) { if (!cancel) toast('Hold the button while you talk'); return; }
+    const blob = new Blob(this.chunks, { type: rec.mimeType || 'audio/webm' }); if (blob.size > 600000) { toast('That message was too long'); return; }
+    const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(blob); });
+    CHAT.sendVoice(b64, blob.type, Math.min(10, dur));
+  },
+};
+function bindPTT(btn) {
+  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); btn.setPointerCapture(e.pointerId); VOICE.start(); });
+  btn.addEventListener('pointerup', () => VOICE.stop()); btn.addEventListener('pointercancel', () => VOICE.stop(true));
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+$$('.ptt').forEach(bindPTT);
 const myId = () => (mode === 'online' ? BK.uid : 'you');
 function nameOf(id) { const G = latest; const ps = G ? G.players : NET.roster; const i = ps.findIndex((p, j) => p.id === id || 'bot' + j === id); return i >= 0 ? ps[i].name : 'someone'; }
 QUICK.forEach((q) => { const b = el('button', null, q); b.onclick = () => CHAT.send(q); $('#quick').appendChild(b); });
@@ -1115,11 +1208,29 @@ $('#chatSend').addEventListener('click', () => CHAT.send($('#chatIn').value));
 $('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') CHAT.send($('#chatIn').value); });
 
 /* ======================= SCREENS ======================= */
-function show(id) { ['home', 'lobby', 'over'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); const inGame = !id || id === 'over';
+function show(id) { ['home', 'lobby', 'over', 'friends'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
   $('#top').classList.toggle('hide', !inGame); $('#bottom').classList.toggle('hide', !inGame); $('#btnMenu').classList.toggle('hide', !inGame);
-  $('#btnChat').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); if (id === 'home') { $('#chat').classList.add('hide'); CHAT.open = false; } }
-function myName() { const n = $('#name').value.trim().slice(0, 14) || PROF.p.name || 'Captain'; if (n !== PROF.p.name) { PROF.p.name = n; PROF.save(); } store.set('fr-name', n); return n; }
-$('#name').addEventListener('change', () => myName());
+  $('#btnChat').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); $('#btnPTT').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); if (id === 'home') { $('#chat').classList.add('hide'); CHAT.open = false; } }
+function myName() { return PROF.p.name || 'Captain'; }
+/* ---------- Callsign: set once, renames cost gold ---------- */
+const RENAME_COST = 1000; let renaming = false;
+function renderName() {
+  const p = PROF.p, inp = $('#name'), b = $('#btnName'); inp.value = p.name;
+  if (!p.nameSet) { inp.readOnly = false; b.textContent = 'Save'; $('#nameNote').textContent = 'Choose carefully: you set your callsign once. Changing it later costs ' + RENAME_COST.toLocaleString() + ' gold.'; }
+  else if (renaming) { inp.readOnly = false; b.textContent = 'Confirm'; $('#nameNote').textContent = 'Type your new callsign and confirm. Costs ' + RENAME_COST.toLocaleString() + ' gold. Friends will be told.'; }
+  else { inp.readOnly = true; b.textContent = 'Rename'; $('#nameNote').textContent = 'Rename for ' + RENAME_COST.toLocaleString() + ' gold. Your friend code is ' + (p.tag || '…') + '.'; }
+}
+$('#btnName').addEventListener('click', () => {
+  const p = PROF.p, inp = $('#name'); audioOn(); SFX.click();
+  if (p.nameSet && !renaming) { if ((p.gold || 0) < RENAME_COST) { toast('A rename costs ' + RENAME_COST + ' gold'); return; } renaming = true; renderName(); inp.focus(); inp.select(); return; }
+  const n = inp.value.replace(/\s+/g, ' ').trim().slice(0, 14);
+  if (n.length < 2) { toast('Callsigns need at least 2 characters'); return; }
+  if (n === p.name) { renaming = false; renderName(); return; }
+  if (p.nameSet) { if ((p.gold || 0) < RENAME_COST) { toast('A rename costs ' + RENAME_COST + ' gold'); return; } p.gold -= RENAME_COST; (p.nameHist = p.nameHist || []).push(p.name); toast('Callsign changed to ' + n, '#ffd23f'); }
+  else toast('Callsign saved: ' + n, '#45e08a');
+  p.name = n; p.nameSet = true; renaming = false; store.set('fr-name', n); PROF.save(); renderName(); renderMe();
+});
+$('#name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnName').click(); });
 $$('#gfx button').forEach((b) => { b.classList.toggle('on', (b.dataset.n === 'hi') === QUALITY.hi); b.addEventListener('click', () => { QUALITY.hi = b.dataset.n === 'hi'; store.set('fr-gfx', b.dataset.n);
   $$('#gfx button').forEach((q) => q.classList.toggle('on', q === b)); sunLight.castShadow = QUALITY.hi; setupComposer(); resize(); }); });
 let botN = 3, botLvl = 1, seaQ = +(store.get('fr-sea') || 8);
@@ -1266,10 +1377,11 @@ const NET = {
       if (this.isHost) setTimeout(() => this.hostTick(), 0);
       return;
     }
+    if (d.G && d.status === 'playing' && this.lastGid !== d.G.gid) { this.lastGid = d.G.gid; FRIENDS.noteRecent(d.roster.filter((p) => !p.bot && p.id !== BK.uid)); }
     if (d.G) { if (placing) { endPlacement(); UI.view = 'all'; viewAll(); toast('Battle stations', true); } if (!$('#lobby').classList.contains('hide')) show(null); this.inPlacement = false; receive(d.G); }
   },
   drawLobby(d) {
-    show('lobby'); const ul = $('#lPlayers'); ul.textContent = '';
+    if ($('#friends').classList.contains('hide')) show('lobby'); else FRIENDS.render(); const ul = $('#lPlayers'); ul.textContent = '';
     this.roster.forEach((p, i) => { const li = el('li'); li.style.setProperty('--c', FR.COLORS[i]); const ins = el('span'); ins.style.flex = 'none'; ins.innerHTML = p.bot ? '' : META.insignia(p.rank | 0, 30); li.appendChild(ins);
       const n = el('span', null, p.name + (p.id === BK.uid ? ' (you)' : '')); li.appendChild(n);
       li.appendChild(el('small', null, p.bot ? 'bot' : p.id === d.host ? 'host · ' + META.RANKS[p.rank | 0].n : META.RANKS[p.rank | 0].n));
@@ -1302,6 +1414,7 @@ const NET = {
   async ready(fleet) { try { await this.seats(this.code).doc(BK.uid).set({ ...this.seat({ ready: true, fleet }), name: this.roster[me].name }); $('#bSub').textContent = 'Waiting for the other captains…'; }
     catch (e) { this.err(e); toast('Could not send your fleet'); placing.locked = false; $('#pReady').disabled = false; $('#pReady').textContent = 'READY'; } },
   push(G) { this.write({ G, status: G.status }); },
+  sendVoice(to, b64, mime, dur) { if (!this.code) return; this.msgs(this.code).add({ from: BK.uid, name: (this.roster[me] || {}).name || PROF.p.name, seat: me, to, text: '(voice)', voice: b64, mime: String(mime).slice(0, 40), dur, at: Date.now() }).catch(() => toast('Radio message not sent')); },
   send(to, text, asName, asSeat) { if (!this.code) return; this.msgs(this.code).add({ from: BK.uid, name: asName || (this.roster[me] || {}).name || PROF.p.name, seat: asSeat != null ? asSeat : me, to, text: String(text).slice(0, 120), at: Date.now() }).catch(() => toast('Message not sent')); },
   async rematch() { const humans = this.roster.filter((p) => !p.bot);
     for (const h of humans) { try { await this.seats(this.code).doc(h.id).update({ ready: false, fleet: null }); } catch (e) {} }
@@ -1321,6 +1434,71 @@ $('#btnSize').addEventListener('click', () => { if (!NET.doc) return; const n = 
 $('#btnFair').addEventListener('click', () => { if (NET.doc) NET.write({ stock: !NET.doc.stock }); });
 $('#btnStart').addEventListener('click', () => NET.start());
 $('#btnLeave').addEventListener('click', () => { store.del('fr-code'); leaveGame(); });
+
+/* ======================= FRIENDS & PRESENCE ======================= */
+const PRES = {
+  last: 0, where() { return mode === 'online' && NET.doc ? (NET.doc.status === 'lobby' ? { st: 'lobby', code: NET.code } : { st: 'battle' }) : mode === 'local' ? { st: 'bots' } : { st: 'home' }; },
+  ping(force) { if (!BK.db || !BK.uid) return; const w = JSON.stringify(this.where()); if (!force && w === this.lw && Date.now() - this.last < 55000) return;
+    this.lw = w; this.last = Date.now(); BK.db.doc('profiles/' + BK.uid).update({ seen: Date.now(), where: JSON.parse(w), name: PROF.p.name, tag: PROF.p.tag }).catch(() => {}); },
+};
+setInterval(() => PRES.ping(true), 60000);
+const FRIENDS = {
+  subs: new Map(), live: {}, invUnsub: null, dismissed: new Set(JSON.parse(store.get('fr-inv-x') || '[]')),
+  online(d) { return d && Date.now() - (d.seen || 0) < 150000; },
+  start() { if (!BK.db || !BK.uid) return; PROF.p.friends.forEach((f) => this.watch(f.id)); this.listenInvites(); this.count(); },
+  watch(id) { if (this.subs.has(id) || this.subs.size >= 40) return;
+    this.subs.set(id, BK.db.doc('profiles/' + id).onSnapshot((s) => { const d = s.exists ? s.data() : null; this.live[id] = d;
+      const f = PROF.p.friends.find((x) => x.id === id);
+      if (f && d && d.name && d.name !== f.name) { toast(f.name + ' is now known as ' + String(d.name).slice(0, 14), '#ffd23f', 4000); f.name = String(d.name).slice(0, 14); PROF.save(); }
+      this.count(); if (!$('#friends').classList.contains('hide')) this.render(); }, () => {})); },
+  count() { const n = PROF.p.friends.filter((f) => this.online(this.live[f.id])).length; $('#btnFriends').textContent = 'Friends' + (PROF.p.friends.length ? ' · ' + n + ' online' : ''); },
+  async add(code) {
+    $('#frErr').textContent = ''; code = String(code || '').toUpperCase().trim();
+    if (!BK.db) { $('#frErr').textContent = 'Friends need online play.'; return; }
+    if (code.length !== 6) { $('#frErr').textContent = 'Friend codes have 6 characters.'; return; }
+    if (code === PROF.p.tag) { $('#frErr').textContent = 'That is your own code.'; return; }
+    try { const q = await BK.db.collection('profiles').where('tag', '==', code).limit(1).get();
+      if (q.empty) { $('#frErr').textContent = 'No captain has that code.'; return; }
+      const d = q.docs[0]; this.addId(d.id, (d.data() || {}).name); $('#frCode').value = ''; } catch (e) { $('#frErr').textContent = 'Could not reach the server. Try again.'; }
+  },
+  addId(id, name) { if (id === BK.uid || PROF.p.friends.some((f) => f.id === id)) return; if (PROF.p.friends.length >= 40) { toast('Friend list is full'); return; }
+    PROF.p.friends.push({ id, name: String(name || 'Captain').slice(0, 14) }); PROF.save(); this.watch(id); SFX.notes([784, 988], 'triangle', 0.07, 0.12); toast('Added ' + String(name || 'captain').slice(0, 14) + ' as a friend', '#45e08a'); this.render(); this.count(); },
+  remove(id) { PROF.p.friends = PROF.p.friends.filter((f) => f.id !== id); const u = this.subs.get(id); if (u) { u(); this.subs.delete(id); } PROF.save(); this.render(); this.count(); },
+  noteRecent(ps) { const r = PROF.p.recent; ps.forEach((p) => { const i = r.findIndex((x) => x.id === p.id); if (i >= 0) r.splice(i, 1); r.unshift({ id: p.id, name: p.name, at: Date.now() }); }); PROF.p.recent = r.slice(0, 12); PROF.save(); },
+  ago(t) { const m = Math.round((Date.now() - (t || 0)) / 60000); return !t ? 'not seen yet' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; },
+  render() {
+    $('#myCode').textContent = PROF.p.tag || '------'; const box = $('#frList'); box.textContent = '';
+    const fs = PROF.p.friends.slice().sort((a, b) => (this.online(this.live[b.id]) ? 1 : 0) - (this.online(this.live[a.id]) ? 1 : 0));
+    if (!fs.length) box.appendChild(el('p', 'note', 'No friends yet. Swap friend codes, or add captains you have battled below.'));
+    fs.forEach((f) => { const d = this.live[f.id], on = this.online(d), w = (d && d.where) || {};
+      const status = !on ? 'Offline · last seen ' + this.ago(d && d.seen) : w.st === 'lobby' ? 'In a lobby, ready to join' : w.st === 'battle' ? 'In an online battle' : w.st === 'bots' ? 'Battling bots' : 'Online in port';
+      const dot = el('span'); dot.style.cssText = 'width:12px;height:12px;border-radius:50%;flex:none;background:' + (on ? '#45e08a' : '#55606c') + (on ? ';box-shadow:0 0 8px #45e08a' : '');
+      const it = item({ title: f.name + (d ? ' · ' + META.RANKS[META.rankOf(+d.xp || 0)].n : ''), sub: status, left: dot });
+      const acts = el('div', 'acts');
+      if (on && w.st === 'lobby' && w.code && mode !== 'online') { const b = el('button', 'buy', 'Join'); b.onclick = () => { $('#friends').classList.add('hide'); NET.join(w.code); }; acts.appendChild(b); }
+      if (on && mode === 'online' && NET.doc && NET.doc.status === 'lobby') { const b = el('button', 'buy', 'Invite'); b.onclick = () => this.invite(f); acts.appendChild(b); }
+      const rm = el('button', null, 'Remove'); rm.onclick = () => this.remove(f.id); acts.appendChild(rm);
+      it.querySelector('.tx').appendChild(acts); box.appendChild(it); });
+    const rb = $('#frRecent'); rb.textContent = ''; const rec = PROF.p.recent.filter((r) => !PROF.p.friends.some((f) => f.id === r.id));
+    if (!rec.length) rb.appendChild(el('p', 'note', 'Captains from your online battles appear here.'));
+    rec.forEach((r) => { const it = item({ title: r.name, sub: 'Battled ' + this.ago(r.at) }); const b = el('button', 'buy', 'Add friend'); b.style.justifySelf = 'start'; b.style.marginTop = '6px'; b.onclick = () => this.addId(r.id, r.name); it.querySelector('.tx').appendChild(b); rb.appendChild(it); });
+  },
+  invite(f) { BK.db.collection('invites').add({ from: BK.uid, fromName: PROF.p.name, to: f.id, code: NET.code, at: Date.now() }).then(() => toast('Invite sent to ' + f.name, '#45e08a')).catch(() => toast('Invite not sent')); },
+  listenInvites() { if (this.invUnsub) return;
+    this.invUnsub = BK.db.collection('invites').where('to', '==', BK.uid).limit(20).onSnapshot((q) => {
+      const fresh = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => Date.now() - v.at < 15 * 60000 && !this.dismissed.has(v.id)).sort((a, b) => b.at - a.at)[0];
+      if (!fresh) { $('#invite').classList.add('hide'); return; }
+      this.cur = fresh; $('#invT').textContent = String(fresh.fromName || 'A friend').slice(0, 14) + ' invites you to battle'; $('#invS').textContent = 'Game code ' + String(fresh.code).slice(0, 5);
+      $('#invite').classList.toggle('hide', mode !== 'home'); if (fresh.id !== this.lastTold) { this.lastTold = fresh.id; SFX.radio(); toast(String(fresh.fromName || 'A friend').slice(0, 14) + ' invites you to battle', '#45e08a', 4000); buzz([80, 60, 80]); } }, () => {}); },
+  dismiss() { if (!this.cur) return; this.dismissed.add(this.cur.id); store.set('fr-inv-x', JSON.stringify([...this.dismissed].slice(-50))); $('#invite').classList.add('hide'); },
+};
+$('#btnInvFr').addEventListener('click', () => { show('friends'); FRIENDS.render(); });
+$('#btnFriends').addEventListener('click', () => { audioOn(); show('friends'); FRIENDS.render(); });
+$('#btnFrClose').addEventListener('click', () => { show(mode === 'online' && NET.doc && NET.doc.status === 'lobby' ? 'lobby' : 'home'); });
+$('#btnFrAdd').addEventListener('click', () => FRIENDS.add($('#frCode').value));
+$('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS.add($('#frCode').value); });
+$('#btnInvJoin').addEventListener('click', () => { const c = FRIENDS.cur; if (!c) return; FRIENDS.dismiss(); NET.join(c.code); });
+$('#btnInvX').addEventListener('click', () => FRIENDS.dismiss());
 
 /* ======================= UPDATES ======================= */
 const APPV = window.APP_VERSION | 0, NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -1351,8 +1529,8 @@ function showDemo() { const gear = META.seatGear(PROF.p); const G = { status: 'o
 setupComposer(); resize(); sunLight.castShadow = QUALITY.hi;
 setZones(null, [{}, {}, {}, {}]);
 Object.assign(camGoal, { r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); Object.assign(camS, camGoal);
-$('#name').value = PROF.p.name; renderMe(); showDemo(); show('home'); frame();
+renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
-(async () => { await initBackend(); await PROF.load(); $('#name').value = PROF.p.name; renderMe(); showDemo(); NET.init(); })();
+(async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); })();
 window.__fr = { get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT };
 }

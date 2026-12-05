@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..'), src = path.join(root, 'src'), www = path.join(root, 'www');
 fs.rmSync(www, { recursive: true, force: true }); fs.mkdirSync(path.join(www, 'lib'), { recursive: true });
-for (const f of fs.readdirSync(src)) fs.copyFileSync(path.join(src, f), path.join(www, f));
+fs.cpSync(src, www, { recursive: true });
 const lib = {
   'three.min.js': 'node_modules/three/build/three.min.js',
   'Pass.js': 'node_modules/three/examples/js/postprocessing/Pass.js',

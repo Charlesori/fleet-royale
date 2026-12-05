@@ -65,7 +65,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 <div id="corner">
   <div style="display:flex;gap:6px"><button class="ib" id="btnSound" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="sndWave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button>
   <button class="ib" id="btnMusic" aria-label="Music on or off"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path id="musX" d="M3 3l18 18"/></svg></button></div>
-  <div style="display:flex;gap:6px"><button class="ib hide" id="btnChat" aria-label="Radio messages"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><b id="unread" class="badge hide">0</b></button>
+  <div style="display:flex;gap:6px"><button class="ib hide ptt" id="btnPTT" aria-label="Hold to talk on the radio"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="ib hide" id="btnChat" aria-label="Radio messages"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><b id="unread" class="badge hide">0</b></button>
   <button class="ib hide" id="btnMenu" aria-label="Leave game"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 </div>
 <div class="hud hide" id="bottom">
@@ -81,6 +81,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   </div>
 </div>
 <div id="toast"></div>
+<div id="onair" class="hide"></div>
 <style>
 body.cining #top,body.cining #bottom,body.cining #corner,body.cining #toast{opacity:0;pointer-events:none;transition:opacity .3s}
 #cine{position:fixed;inset:0;z-index:9;pointer-events:none;opacity:0;transition:opacity .4s}
@@ -142,7 +143,10 @@ details ul{padding-left:18px;margin:8px 0}
     <h1 class="logo">FLEET<br>ROYALE</h1>
     <p class="tag">Battleship for 2–4 captains. Last fleet afloat wins.</p>
     <button class="me" id="meCard"><span id="meIns"></span><span class="mt"><b id="meRank">Seaman Recruit</b><span class="xpbar"><i id="meXp"></i></span><small id="meNext"></small></span><span class="go"><span class="gold" id="meGold"></span>Hangar</span></button>
-    <label>Your callsign<input id="name" maxlength="14" autocomplete="off" placeholder="Captain"></label>
+    <div><label>Your callsign</label><div class="row" style="margin-top:4px"><input id="name" maxlength="14" autocomplete="off" placeholder="Captain"><button class="btn" id="btnName" style="flex:.55;height:48px">Save</button></div>
+    <p class="note" id="nameNote" style="margin-top:4px"></p></div>
+    <button class="btn" id="btnFriends">Friends</button>
+    <div class="upd hide" id="invite"><span><b id="invT">Battle invite</b><small id="invS"></small></span><button class="buy" id="btnInvJoin">Join</button><button class="vplay" id="btnInvX">Dismiss</button></div>
     <div class="grid2">
       <div><label style="margin-bottom:6px">Enemy fleets</label><div class="seg" id="botCount"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3" class="on">3</button></div></div>
       <div><label style="margin-bottom:6px">Bot skill</label><div class="seg" id="botLvl"><button data-n="0">Easy</button><button data-n="1" class="on">Vet</button><button data-n="2">Adm</button></div></div>
@@ -177,12 +181,24 @@ details ul{padding-left:18px;margin:8px 0}
     <ul class="plist" id="lPlayers"></ul>
     <div class="row" id="hostCtl"><button class="btn" id="btnAddBot">Add bot</button><button class="btn" id="btnFair">Fair fight: off</button></div>
     <button class="btn hide" id="btnSize">Sea: Quick 8×8</button>
+    <button class="btn" id="btnInvFr">Invite friends</button>
     <button class="btn pri" id="btnStart">Start battle</button>
     <p class="note" id="lNote"></p>
     <button class="btn" id="btnLeave">Leave</button>
   </div>
 </section>
 
+<section class="scr hide" id="friends">
+  <div class="card wide">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 class="logo" style="font-size:30px;text-align:left">FRIENDS</h2><button class="btn" id="btnFrClose" style="height:44px;padding:0 16px">Done</button></div>
+    <div class="it"><span class="tx"><b>Your friend code</b><small>Share it so friends can add you</small></span><b class="code" id="myCode" style="font-size:28px;letter-spacing:3px">------</b></div>
+    <div class="row"><input id="frCode" maxlength="6" placeholder="Friend's code" style="text-transform:uppercase"><button class="btn pri" id="btnFrAdd" style="flex:.5;height:48px">Add</button></div>
+    <p class="err" id="frErr"></p>
+    <div id="frList" class="ilist"></div>
+    <h3 class="slothead">Recent captains</h3>
+    <div id="frRecent" class="ilist"></div>
+  </div>
+</section>
 <section class="scr hide" id="over">
   <div class="card">
     <h2 class="logo" id="oTitle" style="font-size:clamp(34px,10vw,48px)">VICTORY</h2>
@@ -206,7 +222,10 @@ details ul{padding-left:18px;margin:8px 0}
 .tagk{font-size:12px;padding:2px 8px;border-radius:8px;background:#ffffff14;color:var(--dim);white-space:nowrap}.tagk.ok{background:rgba(69,224,138,.18);color:var(--good)}
 .pbar{height:6px;border-radius:3px;background:#1a2c44;overflow:hidden}.pbar i{display:block;height:100%;background:var(--good)}
 .ladder .it{padding:6px 10px}.ladder .it.cur{border-color:var(--acc)}
-#chat{position:fixed;z-index:12;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 54px);width:min(380px,calc(100vw - 20px));max-height:min(70vh,560px);display:grid;grid-template-rows:auto 1fr auto auto auto;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px;backdrop-filter:blur(10px)}
+#chat{position:fixed;z-index:12;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 54px);width:min(380px,calc(100vw - 20px));max-height:min(70vh,560px);display:grid;grid-template-rows:auto 1fr auto auto auto auto;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px;backdrop-filter:blur(10px)}
+#onair{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 4px);z-index:14;background:#0a3a1f;border:1px solid #45e08a;color:#c9ffe0;border-radius:20px;padding:8px 16px;font-size:15px;box-shadow:0 0 20px rgba(69,224,138,.4);pointer-events:none}
+.ptt.rec{background:#b3261e!important;border-color:#ff8a7a!important;box-shadow:0 0 0 4px rgba(255,80,60,.35)}.bigptt{touch-action:none;user-select:none;-webkit-user-select:none}
+.vplay{height:30px;padding:0 10px;margin-left:4px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.08);font-size:13px}
 #chat header{display:flex;justify-content:space-between;align-items:center}#chat header b{font:400 18px 'Black Ops One',sans-serif}
 #msgs{overflow-y:auto;display:grid;gap:6px;align-content:start;min-height:120px}
 .m{padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.06);border-left:4px solid var(--c);font-size:15px;font-weight:500}.m b{font-weight:700}.m small{color:var(--dim);display:block;font-size:12px}
@@ -227,11 +246,13 @@ select{font:600 16px Rajdhani,sans-serif;height:44px;border-radius:10px;border:1
   <div id="msgs"></div>
   <div class="quick" id="quick"></div>
   <div class="row"><select id="chatTo" aria-label="Send to"></select></div>
-  <div class="row"><input id="chatIn" maxlength="120" placeholder="Message" autocomplete="off"><button class="btn pri" id="chatSend" style="flex:.45;height:48px">Send</button></div>
+  <button class="btn pri ptt bigptt">Hold to talk</button>
+  <div class="row"><input id="chatIn" maxlength="120" placeholder="Or type a message" autocomplete="off"><button class="btn" id="chatSend" style="flex:.45;height:48px">Send</button></div>
 </section>
 
 <script src="config.js"></script>
 <script src="version.js"></script>
+<script src="sfx/manifest.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/Pass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
