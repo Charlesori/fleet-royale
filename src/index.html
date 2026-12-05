@@ -191,6 +191,8 @@ details ul{padding-left:18px;margin:8px 0}
       <div><label style="margin-bottom:6px">Power-ups</label><div class="seg" id="puN"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div></div>
     </div>
     <div><label style="margin-bottom:6px">Battle size</label><div class="seg" id="seaSize"><button data-n="8" class="on">Quick 8×8</button><button data-n="10">Long 10×10</button><button data-n="12">Epic 12×12</button></div></div>
+    <div><label style="margin-bottom:6px">Language</label><div class="seg" id="langSel"><button data-n="en">English</button><button data-n="af">Afrikaans</button></div></div>
+    <div><label style="margin-bottom:6px">Colour-blind mode</label><div class="seg" id="cbSel"><button data-n="off">Off</button><button data-n="on">On (shapes + safe colours)</button></div></div>
     <div><label style="margin-bottom:6px">Battle callouts and alarms</label><div class="seg" id="callSel"><button data-n="on">On</button><button data-n="off">Off</button></div></div>
     <div><label style="margin-bottom:6px">Islands and reefs</label><div class="seg" id="reefSel"><button data-n="on">On</button><button data-n="off">Off</button></div></div>
     <div><label style="margin-bottom:6px">Weather</label><div class="seg" id="wxSel"><button data-n="dusk">Dusk</button><button data-n="day">Day</button><button data-n="night">Night</button><button data-n="storm">Storm</button><button data-n="random">Random</button></div></div>
@@ -205,6 +207,7 @@ details ul{padding-left:18px;margin:8px 0}
     <p class="err" id="homeErr"></p>
     <p class="note" id="netNote">Checking online play…</p>
     <p class="note" id="dailyNote"></p>
+    <p class="note" id="cupNote" style="color:#e0b04a"></p>
     <p class="note" id="pcNote"></p>
     <button class="btn hide" id="btnGoogle" style="height:42px;font-size:14px">Back up account with Google</button>
     <p class="note hide" id="gNote"></p>
@@ -355,6 +358,7 @@ select{font:600 16px Rajdhani,sans-serif;height:44px;border-radius:10px;border:1
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="i18n.js"></script>
 <script src="engine.js"></script>
 <script src="meta.js"></script>
 <script src="game.js"></script>

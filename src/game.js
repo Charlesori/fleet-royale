@@ -1076,7 +1076,7 @@ function renderHUD(G) {
   const chips = $('#chips'); chips.textContent = '';
   G.players.forEach((p, i) => { const c = document.createElement('div'); c.className = 'chip' + (i === G.turn && G.status === 'playing' ? ' turn' : '') + (p.alive ? '' : ' dead'); c.style.setProperty('--c', FR.COLORS[i]);
     if (!p.bot) { const ins = document.createElement('span'); ins.innerHTML = META.insignia(p.rank | 0, 18); ins.style.display = 'flex'; c.appendChild(ins); }
-    const n = document.createElement('span'); n.textContent = p.name + (i === me ? ' (you)' : ''); c.appendChild(n);
+    if (CB.on()) { const sy = document.createElement('span'); sy.textContent = CB.sym[i]; sy.style.color = FR.COLORS[i]; sy.style.fontSize = '16px'; c.appendChild(sy); } const n = document.createElement('span'); n.textContent = p.name + (i === me ? ' (you)' : ''); c.appendChild(n);
     const pips = document.createElement('span'); pips.className = 'pips'; p.fleet.forEach((s, j) => { const e = document.createElement('i'); if (G.sunk.some((q) => q.p === i && q.i === j)) e.className = 'x'; pips.appendChild(e); }); c.appendChild(pips);
     const en = document.createElement('span'); en.className = 'nrg'; en.textContent = '◆' + p.energy; c.appendChild(en); if (G.bounty === i) { const bt = document.createElement('span'); bt.className = 'bty'; bt.textContent = 'BOUNTY'; c.appendChild(bt); } c.style.cursor = 'pointer'; c.onclick = () => PCARD.open({ id: p.id || (p.bot ? 'bot' + i : 'you'), name: p.name, bot: p.bot, lvl: p.lvl, rank: p.rank }); chips.appendChild(c); });
   const Me = G.players[me]; const wl = $('#wlist'); wl.textContent = '';
@@ -1397,8 +1397,10 @@ async function renderHangar() {
       body.appendChild(item({ title: c.n, sub: c.d + ' · ' + rw + ' · +60 merit', prog: c.cur / c.goal, tag: c.done ? 'complete' : c.cur + '/' + c.goal, ok: c.done, left: c.reward.skin ? swatch(c.reward.skin) : null })); });
   } else if (htab === 'board') {
     if (!BK.db) { body.appendChild(el('p', 'note', 'The leaderboard needs online play.')); return; }
+    const sw = el('div', 'seg'); [['all', 'All-time'], ['cup', 'Weekend Cup']].forEach(([k, t]) => { const b = el('button', CUP.view === k ? 'on' : '', t); b.onclick = () => { CUP.view = k; renderHangar(); }; sw.appendChild(b); }); body.appendChild(sw);
+    if (CUP.view === 'cup') { await CUP.renderBoard(body); return; }
     body.appendChild(el('p', 'note', 'Loading the top captains…'));
-    try { const q = await BK.db.collection('profiles').orderBy('xp', 'desc').limit(25).get(); if (htab !== 'board') return; body.textContent = '';
+    try { const q = await BK.db.collection('profiles').orderBy('xp', 'desc').limit(25).get(); if (htab !== 'board' || CUP.view === 'cup') return; body.textContent = ''; body.appendChild(sw);
       q.docs.forEach((d, i) => { const v = d.data(); const x = el('span'); x.innerHTML = META.insignia(META.rankOf(+v.xp || 0), 34);
         body.appendChild(item({ title: (i + 1) + '. ' + String(v.name || 'Captain').slice(0, 14) + (d.id === BK.uid ? ' (you)' : ''), sub: META.RANKS[META.rankOf(+v.xp || 0)].n + ' · ' + (+v.xp || 0) + ' merit · ' + ((v.stats || {}).wins || 0) + ' wins', left: x, on: d.id === BK.uid })); });
       if (!q.docs.length) body.appendChild(el('p', 'note', 'No captains yet. Play a battle to get on the board.'));
@@ -1408,6 +1410,30 @@ async function renderHangar() {
 $$('#htabs button').forEach((b) => b.addEventListener('click', () => { htab = b.dataset.t; SFX.click(); renderHangar(); }));
 $('#btnHangarClose').addEventListener('click', () => $('#hangar').classList.add('hide'));
 $('#meCard').addEventListener('click', () => { audioOn(); openHangar('record'); });
+
+/* ======================= WEEKEND CUP ======================= */
+const CUP = { view: 'all',
+  week(d = new Date()) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - day); return t.toISOString().slice(0, 10).replace(/-/g, ''); },
+  field(w) { return 'cup_' + (w || this.week()); },
+  open(d = new Date()) { const g = d.getDay(); return g === 6 || g === 0 || (g === 5 && d.getHours() >= 18); },
+  left() { const d = new Date(), e = new Date(d); e.setDate(d.getDate() + ((7 - d.getDay()) % 7)); e.setHours(23, 59, 59); const h = Math.max(0, Math.round((e - d) / 3600000)); return h > 24 ? Math.floor(h / 24) + ' days ' + (h % 24) + ' h' : h + ' h'; },
+  award(G, rep) { if (!this.open() || !G || !G.players[me]) return; const P = G.players[me], won = G.winner === me, online = mode === 'online';
+    const pts = online ? (won ? 10 : 2) + (P.st.sinks | 0) : G.diff === 2 && G.camp == null ? (won ? 3 : 0) : 0; if (!pts) return;
+    const f = this.field(); PROF.p[f] = (PROF.p[f] | 0) + pts; PROF.save(); setTimeout(() => toast('+' + pts + ' Weekend Cup points (' + PROF.p[f] + ' total)', '#ffc53d', 3000), 2500); },
+  async renderBoard(body) {
+    body.appendChild(el('p', 'note', this.open() ? 'The Weekend Cup is ON: ' + this.left() + ' left. Online wins 10 points, online battles 2, plus 1 per ship you sink. Wins against Admiral bots 3. Top 3 win 1000, 600 and 300 gold.' : 'The Weekend Cup runs Friday 18:00 to Sunday night. Online wins earn the most points. Top 3 win gold. Standings so far this week:'));
+    try { const f = this.field(), q = await BK.db.collection('profiles').orderBy(f, 'desc').limit(20).get(); if (htab !== 'board' || this.view !== 'cup') return;
+      if (!q.docs.length) body.appendChild(el('p', 'note', 'No cup points yet this week. Be the first!'));
+      q.docs.forEach((d, i) => { const v = d.data(); const x = el('span'); x.innerHTML = META.insignia(META.rankOf(+v.xp || 0), 34);
+        body.appendChild(item({ title: (i < 3 ? ['1st', '2nd', '3rd'][i] : (i + 1) + '.') + ' ' + String(v.name || 'Captain').slice(0, 14) + (d.id === BK.uid ? ' (you)' : ''), sub: (v[f] | 0) + ' cup points' + (i < 3 ? ' · prize ' + [1000, 600, 300][i] + ' gold' : ''), left: x, on: d.id === BK.uid })); });
+    } catch (e) { body.appendChild(el('p', 'note', 'Could not load the cup standings right now.')); } },
+  async claim() { if (!BK.db || BK.kind !== 'firebase') return; const p = PROF.p, d = new Date(); d.setDate(d.getDate() - 7); const w = this.week(d), f = this.field(w);
+    p.cupClaimed = Array.isArray(p.cupClaimed) ? p.cupClaimed : []; if (!(p[f] > 0) || p.cupClaimed.includes(w)) return;
+    try { const q = await BK.db.collection('profiles').orderBy(f, 'desc').limit(3).get(); const i = q.docs.findIndex((x) => x.id === BK.uid); p.cupClaimed.push(w);
+      if (i >= 0) { const g = [1000, 600, 300][i]; p.gold = (p.gold | 0) + g; toast('Weekend Cup: you finished ' + ['1st', '2nd', '3rd'][i] + '! +' + g + ' gold', '#ffc53d', 5000); }
+      PROF.save(); } catch (e) {} },
+  note() { const n = $('#cupNote'); if (n) n.textContent = this.open() ? 'Weekend Cup is on! ' + this.left() + ' left. See standings in Hangar > Leaderboard.' : ''; },
+};
 
 /* ======================= RADIO (messages) ======================= */
 const QUICK = ['Fire in the hole!', 'Nice shot', 'You are next', 'Truce?', 'Never!', 'Good game', 'Help!', 'Missed me!'];
@@ -1591,6 +1617,12 @@ const segBind = (sel, cur, keyName, set) => $$(sel + ' button').forEach((b) => {
 segBind('#fleetN', fleetN, 'fr-fleetn', (v) => (fleetN = v)); segBind('#puN', puN, 'fr-pu', (v) => (puN = v));
 const SIZE_N = { 8: 'Quick 8×8', 10: 'Long 10×10', 12: 'Epic 12×12' };
 $$('#seaSize button').forEach((b) => { b.classList.toggle('on', +b.dataset.n === seaQ); b.addEventListener('click', () => { seaQ = +b.dataset.n; store.set('fr-sea', seaQ); $$('#seaSize button').forEach((q) => q.classList.toggle('on', q === b)); }); });
+const CB = { std: FR.COLORS.slice(), alt: ['#d55e00', '#0072b2', '#f0e442', '#cc79a7'], sym: ['●', '▲', '■', '◆'],
+  on() { return store.get('fr-cb') === 'on'; },
+  apply() { FR.COLORS.splice(0, 4, ...(this.on() ? this.alt : this.std)); flagSig = ''; buoySig = ''; document.body.classList.toggle('cb', this.on()); if (latest) { setZones(latest); renderHUD(latest); } else setZones(null, [{}, {}, {}, {}]); },
+};
+$$('#cbSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-cb') || 'off')); b.addEventListener('click', () => { store.set('fr-cb', b.dataset.n); $$('#cbSel button').forEach((q) => q.classList.toggle('on', q === b)); CB.apply(); }); });
+$$('#langSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === ((window.I18N && I18N.lang) || 'en')); b.addEventListener('click', () => { if (window.I18N) I18N.set(b.dataset.n); $$('#langSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#callSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-callouts') || 'on')); b.addEventListener('click', () => { store.set('fr-callouts', b.dataset.n); $$('#callSel button').forEach((q) => q.classList.toggle('on', q === b)); if (b.dataset.n === 'on') { audioOn(); CALL.siren(); } }); });
 $$('#reefSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-reefs') || 'on')); b.addEventListener('click', () => { store.set('fr-reefs', b.dataset.n); $$('#reefSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#wxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-wx') || 'dusk')); b.addEventListener('click', () => { store.set('fr-wx', b.dataset.n); $$('#wxSel button').forEach((q) => q.classList.toggle('on', q === b)); if (mode === 'home') WX.set(WX.pref()); }); });
@@ -1642,7 +1674,7 @@ function finishGame(G) { if (G.camp != null && G.winner === me && G.players[me] 
     PROF.save(); setTimeout(() => toast('Mission cleared: +' + (first ? m.gold : Math.round(m.gold / 4)) + ' gold', '#ffc53d', 3500), 1500); } if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
   const P = G.players[me]; let rep = null;
   if (P && !P.bot) { const mult = mode === 'local' ? [0.7, 1, 1.3][G.diff == null ? 1 : G.diff] : 1;
-    const r = META.recordGame(PROF.p, G, me, mode === 'online', mult); if (!r.dup) { PROF.p = r.p; PROF.save(); rep = r; } }
+    const r = META.recordGame(PROF.p, G, me, mode === 'online', mult); if (!r.dup) { PROF.p = r.p; PROF.save(); rep = r; CUP.award(G, r); } }
   showOver(G, rep);
 }
 function showOver(G, rep) {
@@ -2089,11 +2121,12 @@ document.addEventListener('visibilitychange', async () => { if (document.hidden)
 /* ======================= BOOT ======================= */
 function showDemo() { FR.setSize(B); const gear = META.seatGear(PROF.p, 4, 3); const G = { status: 'over', players: [0, 1, 2, 3].map((z) => { const sh = z === 0 ? gear.ships : botGear(2).ships; return { fleet: FR.randomFleet(z, FR.lensOf(sh)).map((s, j) => ({ ...s, ...FR.shipStats(sh[j]) })), skin: z === 0 ? PROF.p.skin : randSkin() }; }), sunk: [], shots: {}, radar: [], round: 1 };
   shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); const m0 = me; me = 0; syncShips(G); me = m0; }
-setupComposer(); resize(); sunLight.castShadow = QUALITY.hi; WX.set(WX.pref());
+setupComposer(); resize(); sunLight.castShadow = QUALITY.hi; WX.set(WX.pref()); if (CB.on()) FR.COLORS.splice(0, 4, ...CB.alt);
 setZones(null, [{}, {}, {}, {}]);
 Object.assign(camGoal, { r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); Object.assign(camS, camGoal);
 renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
-(async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); })();
+(async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); setInterval(() => CUP.note(), 600000); })();
+if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
 window.__fr = { get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
