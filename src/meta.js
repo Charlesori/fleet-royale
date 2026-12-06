@@ -57,6 +57,7 @@
     { id: 'warpaint', n: 'War paint', base: '#2a0f0c', cols: ['#c8361c', '#0d0605'], pat: 'tiger', pass: 1 },
     { id: 'aurora', n: 'Aurora', base: '#081a1c', cols: ['#29f0b4', '#3d7bff'], pat: 'lava', emis: true, glow: '#29f0b4', pass: 1 },
     { id: 'admiralty', n: 'Admiralty ensign', base: '#0e2a4a', cols: ['#c9a13b', '#e9eef2'], pat: 'dazzle', metal: 1, camp: 1 },
+    { id: 'leviathan', n: 'Leviathan slayer', base: '#2a0d0d', cols: ['#8a1c12', '#d8a23a', '#140606'], pat: 'dazzle', metal: 1, camp: 1 },
     { id: 'chrome', n: 'Polished chrome', base: '#c9d1d9', cols: ['#ffffff', '#7d8a96'], pat: 'gold', metal: 1, price: 3000 },
   ];
   const skinById = (id) => SKINS.find((s) => s.id === id) || SKINS[0];

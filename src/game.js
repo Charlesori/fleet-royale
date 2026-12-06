@@ -1215,6 +1215,7 @@ async function playEvents(evs, G, prev) {
   const nm = (p) => G.players[p].name;
   for (let ei = 0; ei < evs.length; ei++) {
     const ev = evs[ei]; SFX.at(ev.x != null && ev.x >= 0 ? cell(ev.x, ev.y) : null);
+    if (prev && prev.boss != null && ev.by === prev.boss && ['shell', 'air', 'cluster', 'thunder', 'torpedo', 'incendiary', 'sortie'].includes(ev.t)) BOSS.fire();
     if (ev.t !== 'skip' && ev.x != null && ['shell', 'air', 'cluster', 'thunder', 'depth', 'torpedo', 'incendiary', 'sortie'].includes(ev.t)) NIGHT.flare(cell(ev.x, ev.y));
     if (ev.t === 'shell') { if (ev.retal) toast(nm(ev.by) + "'s destroyer fires back", FR.COLORS[ev.by], 1500); const to = cell(ev.x, ev.y); to.y = 0.15;
       const vis = shipMeshes.has(ev.by + '-0') || shipMeshes.has(ev.by + '-1') || shipMeshes.has(ev.by + '-2') || shipMeshes.has(ev.by + '-3');
@@ -1429,7 +1430,7 @@ function botBanter(G) {
 }
 let botTimer = null;
 function afterPump() {
-  updateSkip(); renderHUD(latest); if (latest && latest.puzzle) { PUZ.tick(latest); return; }
+  updateSkip(); renderHUD(latest); try { BOSS.tick(latest); } catch (e) {} if (latest && latest.puzzle) { PUZ.tick(latest); return; }
   if (latest && latest.hot) { HOT.check(latest); return; }
   const G = latest; if (!G || G.status !== 'playing') return;
   const P = G.players[G.turn];
@@ -2034,7 +2035,7 @@ $$('#botCount button').forEach((b) => b.addEventListener('click', () => { botN =
 $$('#botLvl button').forEach((b) => b.addEventListener('click', () => { botLvl = +b.dataset.n; $$('#botLvl button').forEach((q) => q.classList.toggle('on', q === b)); }));
 const BOTNAMES = BOTS.map((b) => b.n);
 
-function resetBoard() { if (botTimer) { clearTimeout(botTimer); botTimer = null; } renderRocks([]); crateG.clear(); crateSig = ''; queue.length = 0; shown = null; latest = null; clearMarkers(); radarMarks.clear(); intelGroup.clear();
+function resetBoard() { try { BOSS.clear(); } catch (e) {} if (botTimer) { clearTimeout(botTimer); botTimer = null; } renderRocks([]); crateG.clear(); crateSig = ''; queue.length = 0; shown = null; latest = null; clearMarkers(); radarMarks.clear(); intelGroup.clear();
   shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); hideAim(); UI.weapon = 'fire'; placing = null; $('#toast').textContent = ''; CHAT.reset(); }
 const randSkin = () => META.SKINS[Math.floor(Math.random() * META.SKINS.length)].id;
 function botGear(lvl, n = 4, pu = 3) {
@@ -2066,13 +2067,14 @@ function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] :
   const si = PROF.seatInfo(n, pu);
   const players = [{ id: 'you', bot: false, ...si, name: myName() }, ...Array.from({ length: nb }, (_, i) => CM ? botPlayer(i + 1, CM.bots[i][0], CM.bots[i][1], n, pu) : botPlayer(i + 1, names[i], lvl, n, pu))];
   show(null);
-  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu, rocks, teams: TEAMS, hitAgain: store.get('fr-again') !== 'off' }); if (TEAMS) toast('2 v 2: ' + players[3].name + ' is your ally', '#7fbf4a', 3500); G.wx = CM && CM.wx ? CM.wx : WX.pref(); G.diff = CM ? Math.max(...CM.bots.map((x) => x[1])) : lvl; if (CM) G.camp = tut.camp; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
+  if (CM && CM.boss) { const bp = players[1]; bp.skin = 'leviathan'; bp.ships = FR.DEFAULT_COMP[n].map((std) => { const cls = FR.HULLS[std].cls; const opts = Object.keys(FR.HULLS).filter((h) => FR.HULLS[h].cls === cls && FR.HULLS[h].price); const sid = opts.length ? opts[Math.floor(Math.random() * opts.length)] : std; return { sid, armor: FR.HULLS[sid].armorMax || 1, stealth: 0, crew: 1 }; }); }
+  startPlacement(players, (fleet) => { endPlacement(); players[0].fleet = fleet; const G = FR.newGame(players, Math.random, { q, n, pu, rocks, teams: TEAMS, hitAgain: store.get('fr-again') !== 'off' }); if (CM && CM.boss) { G.boss = 1; G.bossPh = 0; } if (TEAMS) toast('2 v 2: ' + players[3].name + ' is your ally', '#7fbf4a', 3500); G.wx = CM && CM.wx ? CM.wx : WX.pref(); G.diff = CM ? Math.max(...CM.bots.map((x) => x[1])) : lvl; if (CM) G.camp = tut.camp; viewAll(); UI.view = 'all'; receive(G); toast('Battle stations', true);
     setTimeout(() => { const s = 1 + Math.floor(Math.random() * nb); botSay(s, botP(players[s].name).start); }, 1500); }, q);
   });
 }
 $('#btnBots').addEventListener('click', startLocal);
 $('#btnMenu').addEventListener('click', () => leaveGame());
-function leaveGame() { if (evFx) applyEventFx(null, false); WX.set(WX.pref()); if (mode === 'online') { try { if (NET.code && NET.doc && NET.doc.status !== 'lobby') NET.seats(NET.code).doc(BK.uid).update({ left: true, again: false }).catch(() => {}); } catch (e) {} NET.leave(); } resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
+function leaveGame() { try { BOSS.clear(); } catch (e) {} if (evFx) applyEventFx(null, false); WX.set(WX.pref()); if (mode === 'online') { try { if (NET.code && NET.doc && NET.doc.status !== 'lobby') NET.seats(NET.code).doc(BK.uid).update({ left: true, again: false }).catch(() => {}); } catch (e) {} NET.leave(); } resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
   Object.assign(camGoal, { tx: 0, tz: 0, r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); }
 $('#btnHome').addEventListener('click', leaveGame);
 $('#btnReplay').addEventListener('click', () => REPLAY.start());
@@ -2083,7 +2085,7 @@ $('#btnAgain').addEventListener('click', () => { if (latest && latest.puzzle) { 
 const iWon = (G) => G.winner === me || !!(G.teams && G.winTeam != null && G.teams[me] === G.winTeam);
 function finishGame(G) { if (REPLAY.on || WATCH.on) return; CLIP.finish().then((b) => { $('#btnClip').classList.toggle('hide', !b); }); if (G.hot) { HOT.on = false; PROF.p.ach = PROF.p.ach || {}; PROF.p.ach.hot = (PROF.p.ach.hot | 0) + 1; PROF.save(); MEDAL.check(); setTimeout(() => { showOver(G, null); $('#oTitle').textContent = G.players[G.winner].name.toUpperCase() + ' WINS'; $('#oSub').textContent = 'Last fleet afloat. Pass-and-play games do not earn merit or gold.'; }, 1500); return; } if (G.puzzle) { PUZ.finish(G); setTimeout(() => { showOver(G, null); const ok = !G.players[1].alive; $('#oTitle').textContent = ok ? 'PUZZLE SOLVED' : 'OUT OF SHELLS'; $('#oSub').textContent = ok ? 'Solved in ' + G.players[0].shots + ' shells. Compare scores in Hangar > Leaderboard > Puzzle.' : 'Try again tomorrow, or practise now.'; }, 1500); return; } if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
     if (first) p.camp = G.camp + 1; p.gold = (p.gold | 0) + (first ? m.gold : Math.round(m.gold / 4));
-    if (first && m.skin && !p.unlocked.skins.includes(m.skin)) { p.unlocked.skins.push(m.skin); setTimeout(() => toast('Campaign complete! Admiralty ensign camo unlocked', '#ffc53d', 5000), 3500); }
+    if (first && m.skin && !p.unlocked.skins.includes(m.skin)) { p.unlocked.skins.push(m.skin); setTimeout(() => toast(m.boss ? 'The Leviathan is sunk! Leviathan slayer camo unlocked' : 'Campaign complete! Admiralty ensign camo unlocked', '#ffc53d', 5000), 3500); }
     PROF.save(); setTimeout(() => toast('Mission cleared: +' + (first ? m.gold : Math.round(m.gold / 4)) + ' gold', '#ffc53d', 3500), 1500); } if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
   const P = G.players[me]; let rep = null;
   if (P && !P.bot) { const mult = mode === 'local' ? [0.7, 1, 1.3, 1.6][G.diff == null ? 1 : G.diff] : 1;
@@ -2413,6 +2415,24 @@ $('#btnHot').addEventListener('click', () => HOT.open());
 $$('#hotN button').forEach((b) => b.addEventListener('click', () => { $$('#hotN button').forEach((q) => q.classList.toggle('on', q === b)); HOT.render(); }));
 $('#hotGo').addEventListener('click', () => HOT.start()); $('#hotX').addEventListener('click', () => show('home'));
 
+/* ======================= BOSS: the Leviathan (campaign mission 11) ======================= */
+const BOSS = { g: null, ph: 0,
+  hp(G) { const P = G.players[G.boss]; let t = 0, h = 0; P.fleet.forEach((sh) => sh.cells.forEach(([x, y]) => { t++; const r = G.shots[FR.key(x, y)]; if (r && r.r === 'h') h++; })); return t ? 1 - h / t : 0; },
+  // A giant decorative dreadnought looming behind the boss's waters. It never reveals the real fleet.
+  build(G) { if (this.g || !G || G.boss == null) return; const src = MODELS.lib.simple_battleship; const g = new THREE.Group();
+    if (src) { const m = src.clone(true); m.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color && o.material.color.lerp(new THREE.Color(0x3a1010), 0.6); } }); m.scale.setScalar(13); m.position.y = -0.6; g.add(m); }
+    else { const b = buildShip('battleship', 4, 0xff3030, 'leviathan', 'arsenal'); b.scale.setScalar(3.2); g.add(b); }
+    const c = zoneCenter(G.boss); const out = c.clone().setY(0).normalize(); g.position.set(c.x + out.x * (B + 7), 0, c.z + out.z * (B + 7)); g.rotation.y = Math.atan2(-out.z, out.x) + Math.PI / 2; g.userData.base = { x: g.position.x, z: g.position.z }; g.userData.L = 13; g.userData.boss = true;
+    shipGroup.add(g); this.g = g; this.ph = G.bossPh | 0; $('#bossBar').classList.remove('hide'); },
+  clear() { if (this.g) { shipGroup.remove(this.g); this.g = null; } $('#bossBar').classList.add('hide'); },
+  fire() { if (!this.g) return; const p = this.g.localToWorld(V(rand(-3, 3), 3, 0)); flash(p, 6); explodeMuzzle(p); SFX.at(p).cannon(true); shake = Math.max(shake, 0.2); },
+  tick(G) { if (!G || G.boss == null || REPLAY.on) { if (this.g && (!G || G.boss == null)) this.clear(); return; } this.build(G); const hp = this.hp(G);
+    $('#bossFill').style.width = Math.round(hp * 100) + '%'; $('#bossFill').style.background = hp > 0.66 ? '#e0b04a' : hp > 0.33 ? '#ff7a2f' : '#ff3d2e';
+    const want = hp <= 0.33 ? 2 : hp <= 0.66 ? 1 : 0; const P = G.players[G.boss];
+    if (want > (G.bossPh | 0) && G.status === 'playing' && P.alive) { G.bossPh = want; P.energy = Math.min(14, P.energy + 5); toast(want === 1 ? 'The Leviathan is ENRAGED! It gains energy' : 'The Leviathan goes BERSERK! Final phase', '#ff3d2e', 3200); CALL.klaxon(); this.fire(); setTimeout(() => this.fire(), 500); $('#bossName').textContent = want === 1 ? 'THE LEVIATHAN · ENRAGED' : 'THE LEVIATHAN · BERSERK'; }
+    if (!P.alive && !this.g.userData.sunk) { this.g.userData.sunk = true; this.g.userData.split = true; this.g.userData.roll = 0.2; toast('The Leviathan is going down!', '#ffc53d', 3500); SFX.groan(); } },
+};
+
 /* ======================= CAMPAIGN ======================= */
 const CAMP = [
   { n: 'First Patrol', b: 'A lone raider has been spotted near the harbour. Find it and send it to the bottom.', bots: [['Old Salt', 0]], ships: 3, pu: 1, q: 8, wx: 'day', gold: 150 },
@@ -2425,6 +2445,7 @@ const CAMP = [
   { n: 'No Support', b: 'Supply lines are cut: no power-ups for anyone. Pure gunnery.', bots: [['Iron Mara', 1], ['Captain Vex', 1], ['Old Salt', 1]], ships: 4, pu: 0, q: 10, gold: 500 },
   { n: 'Grand Armada', b: 'Every enemy brings six ships. Plan your fleet and your power-ups carefully.', bots: [['Commodore Zed', 2], ['Iron Mara', 1]], ships: 6, pu: 4, q: 10, gold: 600 },
   { n: 'Admiralty Final', b: 'The three best admirals at sea, all against you. Win this and earn the Admiralty ensign camo.', bots: [['Admiral Kraken', 2], ['Iron Mara', 2], ['Captain Vex', 2]], ships: 5, pu: 4, q: 12, wx: 'night', gold: 1000, skin: 'admiralty' },
+  { n: 'BOSS: The Leviathan', b: 'A monstrous dreadnought rules these waters. Six armoured escorts guard it, and it grows angrier as it bleeds. Sink every escort to bring the Leviathan down.', bots: [['The Leviathan', 3]], ships: 6, pu: 4, q: 10, wx: 'storm', gold: 1500, skin: 'leviathan', boss: true },
 ];
 function campDone() { return PROF.p.camp | 0; }
 function renderCampaign() {
@@ -2635,5 +2656,5 @@ renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); SEASON.claim(); setInterval(() => CUP.note(), 600000); })();
 if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
-window.__fr = { receive: (G) => receive(G), KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__fr = { startLocal: (t) => startLocal(t), receive: (G) => receive(G), KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
