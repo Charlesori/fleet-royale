@@ -20,6 +20,20 @@ button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<style id="compactHud">
+/* Compact battle screen: more sea, less chrome */
+#top{padding-top:calc(max(8px,env(safe-area-inset-top)) + 50px)!important;gap:4px!important}
+#banner{padding:2px 14px!important}#banner b{font-size:16px!important}#banner small{font-size:11px!important}
+#chips{gap:4px!important;display:grid!important;grid-template-columns:repeat(2,max-content);justify-content:center}
+.chip{font-size:12px!important;padding:2px 7px!important;gap:4px!important;border-left-width:3px!important}.chip img,.chip svg{width:16px!important;height:16px!important}
+.pips i{width:5px!important;height:8px!important}.nrg{font-size:11px!important}
+#bottom{gap:4px!important}.views{gap:4px!important}.vb{height:30px!important;padding:0 10px!important;font-size:12.5px!important}
+#weapons{flex-wrap:nowrap!important;align-items:stretch;padding:5px!important;gap:5px!important;width:min(100%,560px)}
+#wlist{display:flex;gap:5px;flex:1 1 auto;overflow-x:auto;scrollbar-width:none;min-width:0}#wlist::-webkit-scrollbar{display:none}
+#wlist .wb{flex:1 0 64px!important;min-width:64px!important;height:46px!important;padding:3px 5px!important;overflow:hidden}#wlist .wb span{font-size:12.5px!important;white-space:nowrap}
+#wlist .wb em{font-size:10px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}
+#weapons .fire{flex:0 0 86px!important;min-width:86px!important;height:46px!important;font-size:17px!important}
+</style>
 </head>
 <body>
 <style>
@@ -73,7 +87,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 <div class="hud hide" id="bottom">
   <div class="views"><button class="vb" id="vAll">Whole sea</button><button class="vb" id="vMine">My fleet</button><button class="vb" id="vTop">Top view</button><button class="vb hide" id="vRot">Rotate aim</button><button class="vb hide" id="btnSkip">Skip stalled turn</button></div>
   <div class="console" id="weapons">
-    <div id="wlist" style="display:contents"></div>
+    <div id="wlist"></div>
     <button class="fire" id="btnFire" disabled>FIRE</button>
   </div>
   <div class="console hide" id="placebar">
