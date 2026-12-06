@@ -523,6 +523,11 @@
     { const P = G.players[me]; if (P.abil > 0 && rnd() < 0.25) { if (P.cap === 'kade' || P.cap === 'hale') return { type: 'ability', by: me };
       if (P.cap === 'vos' && P.fleet.some((s) => !s.down && s.cells.some(([x, y]) => isHit(G, x, y)))) return { type: 'ability', by: me };
       if (P.cap === 'reyes') { const en = G.players.map((q, i) => i).filter((i) => enemyZone(G, me, i)); if (en.length) return { type: 'ability', by: me, to: en[Math.floor(rnd() * en.length)] }; } } }
+    // Skilled bots hunt submarines: depth-charge a sonar contact, or shell it.
+    { const P = G.players[me]; const ct = (G.contacts || []).filter(([x, y, p]) => p !== me && G.players[p] && G.players[p].alive && enemyZone(G, me, p) && targetable(G, me, x, y));
+      if ((P.lvl | 0) >= 1 && ct.length && rnd() < 0.8) { const [x, y] = ct[Math.floor(rnd() * ct.length)];
+        if ((P.kit || []).includes('depth') && P.energy >= WEAPONS.depth.cost && !check(G, me, 'depth', x, y)) return { type: 'depth', by: me, x, y };
+        if (!check(G, me, 'fire', x, y)) return { type: 'fire', by: me, x, y }; } }
     const a = botMove0(G, me, rnd); if (!a || a.type === 'skip' || a.type === 'sortie') return a;
     if (!check(G, me, a.type, a.x, a.y, a.dir)) return a;
     const open = []; for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (targetable(G, me, x, y)) open.push([x, y]);

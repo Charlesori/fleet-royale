@@ -495,7 +495,13 @@ const MODELS = { on: store.get('fr-models') !== 'classic', lib: {}, ready: false
   FOR: { battle: 'simple_battleship', monitor: 'simple_battleship', arsenal: 'simple_battleship', command: 'simple_battleship',
     cruiser: 'lowpoly_battleship', missile: 'lowpoly_battleship', aa: 'lowpoly_battleship', destroyer: 'lowpoly_battleship', picket: 'lowpoly_battleship', ew: 'lowpoly_battleship', minelayer: 'lowpoly_battleship',
     patrol: 'military_boat', tender: 'military_boat', hydro: 'military_boat', sub: 'submarine_b' },
-  load() { if (!THREE.GLTFLoader) return; const L = new THREE.GLTFLoader(), names = [...new Set(Object.values(this.FOR))]; let left = names.length;
+  PLANES: { prop: 'aeroplane', jet: 'jet_a' },
+  // Planes: glTF models face +z, so turn them to fly along +x like the game's own planes; wingspan about 1.2.
+  normP(o) { const piv = new THREE.Group(); o.rotation.y = Math.PI / 2; piv.add(o); piv.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(piv), sz = b.getSize(new THREE.Vector3());
+    o.scale.multiplyScalar(1.25 / Math.max(sz.x, sz.z)); piv.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(piv); const c = b.getCenter(new THREE.Vector3()); o.position.sub(c); return piv; },
+  plane(style) { const n = this.PLANES[style]; if (!this.on || !n || !this.lib[n]) return null; const g = new THREE.Group(); g.add(this.lib[n].clone(true)); return g; },
+  load() { if (!THREE.GLTFLoader) return; const L = new THREE.GLTFLoader(), names = [...new Set(Object.values(this.FOR))]; let left = names.length + 2;
+    Object.values(this.PLANES).forEach((n) => L.load('models/' + n + '.glb', (g) => { this.lib[n] = this.normP(g.scene); if (--left === 0) this.done(); }, undefined, () => { if (--left === 0) this.done(); }));
     names.forEach((n) => L.load('models/' + n + '.glb', (g) => { this.lib[n] = this.norm(g.scene, n); if (--left === 0) this.done(); }, undefined, () => { if (--left === 0) this.done(); })); },
   // Turn every model to face +x, unit length, centred, keel at y=0.
   norm(o, n) { const piv = new THREE.Group(); piv.add(o); o.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
@@ -754,7 +760,7 @@ function launchPoint(G, by) {
   const P = G.players[by]; const alive = P.fleet.filter((s, i) => !G.sunk.some((q) => q.p === by && q.i === i));
   const s = (alive[0] || P.fleet[0]); const c = s.cells[0]; const v = cell(c[0], c[1]); v.y = 0.45; return v;
 }
-const jetGroup = () => { const g = new THREE.Group(); const body = cyl(0.06, 0.12, 1.1, M.dark, 8); body.rotation.z = Math.PI / 2; g.add(body);
+const jetGroup = () => { { const mp = MODELS.plane('jet'); if (mp) { mp.scale.setScalar(1.3); return mp; } } const g = new THREE.Group(); const body = cyl(0.06, 0.12, 1.1, M.dark, 8); body.rotation.z = Math.PI / 2; g.add(body);
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 8), M.dark); nose.rotation.z = -Math.PI / 2; nose.position.x = 0.7; g.add(nose);
   const w = box(0.35, 0.02, 1.1, M.hull); g.add(w); const t = box(0.18, 0.02, 0.45, M.hull); t.position.x = -0.45; g.add(t);
   const f = box(0.18, 0.25, 0.02, M.hull); f.position.set(-0.47, 0.12, 0); g.add(f); return g; };
@@ -784,6 +790,7 @@ function decoratePlane(g, lvl, style) {
 }
 
 function planeMesh(style) {
+  { const mp = MODELS.plane(style); if (mp) return mp; }
   const g = new THREE.Group(), dark = M.dark, body = new THREE.MeshStandardMaterial({ color: style === 'stealth' ? 0x1b1e24 : 0x6d7883, metalness: 0.5, roughness: 0.5 });
   if (style === 'stealth') { const sh = new THREE.Shape(); sh.moveTo(0.8, 0); sh.lineTo(-0.5, 1.1); sh.lineTo(-0.35, 0.4); sh.lineTo(-0.55, 0.2); sh.lineTo(-0.4, 0); sh.lineTo(-0.55, -0.2); sh.lineTo(-0.35, -0.4); sh.lineTo(-0.5, -1.1); sh.lineTo(0.8, 0);
     const m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }), body); m.rotation.x = -Math.PI / 2; g.add(m); return g; }
@@ -2044,7 +2051,7 @@ function botGear(lvl, n = 4, pu = 3) {
     const sid = lvl === 0 || Math.random() < (lvl === 1 ? 0.6 : 0.25) ? std : pick(opts); return { sid, armor: lvl === 2 ? 1 : 0, stealth: 0, crew: lvl === 2 && Math.random() < 0.4 ? 1 : 0 }; });
   const classes = new Set(ships.map((u) => FR.HULLS[u.sid].cls));
   const mods = lvl === 0 ? [] : lvl === 1 ? [pick(['fuel', 'decoy', 'minefield', 'flak'])] : [pick(['sonar', 'reactor', 'gunnery']), pick(['flak', 'minefield', 'salvage'])];
-  const want = lvl === 0 ? ['radar'] : lvl === 1 ? ['air', 'radar', 'cluster', 'torpedo', 'p:dauntless'] : ['p:spirit', 'air', 'cluster', 'thunder', 'p:poseidon', 'drone', 'torpedo'];
+  const want = lvl === 0 ? ['radar'] : lvl === 1 ? ['air', 'radar', 'depth', 'cluster', 'torpedo', 'p:dauntless'] : ['p:spirit', 'air', 'depth', 'cluster', 'thunder', 'p:poseidon', 'drone', 'torpedo'];
   const lo = want.filter((w) => { const r = FR.reqFor(w); return !r || r.some((c) => classes.has(c)); }).slice(0, pu);
   return { ships, mods, kit: lo.filter((w) => !w.startsWith('p:')), air: lo.filter((w) => w.startsWith('p:')).map((w) => ({ id: w.slice(2), lvl: lvl === 2 ? 2 : 1 })) };
 }
