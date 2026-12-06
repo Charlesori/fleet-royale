@@ -227,7 +227,7 @@
     const G = {
       v: 4, q: Q, n: nShips, pu, gid: Math.floor(rnd() * 1e9).toString(36) + Date.now().toString(36), status: 'playing', players: ps, stock: !!opts.stock,
       turn: Math.floor(rnd() * ps.length), round: 1, shots: {}, radar: [], intel: [], sunk: [], out: [],
-      winner: null, seq: 0, last: [], log: [], turnAt: Date.now(), teams: opts.teams && ps.length === 4 ? [0, 1, 1, 0] : null, hitAgain: opts.hitAgain !== false, pacts: [], offers: [], rocks: (opts.rocks || []).slice(), crates: [], bounty: -1,
+      winner: null, seq: 0, last: [], log: [], turnAt: Date.now(), teams: opts.teams && ps.length === 4 ? [0, 0, 1, 1] : null, hitAgain: opts.hitAgain !== false, pacts: [], offers: [], rocks: (opts.rocks || []).slice(), crates: [], bounty: -1,
     };
     ps.forEach((P, i) => { if (!hasMod(P, 'sonar')) return;
       ps.forEach((Q2, z) => { if (z === i) return; const c = []; Q2.fleet.forEach((s) => { if (s.stealth < 1) s.cells.forEach((xy) => c.push(xy)); });

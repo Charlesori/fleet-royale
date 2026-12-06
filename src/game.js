@@ -334,13 +334,13 @@ const zoneU = [0, 1, 2, 3].map(() => ({ value: new THREE.Vector4(0.3, 0.3, 0.3, 
 const water = new THREE.Mesh((() => { const g = new THREE.PlaneGeometry(200, 200, 200, 200); g.rotateX(-Math.PI / 2); return g; })(), new THREE.ShaderMaterial({
   extensions: { derivatives: true },
   uniforms: { uTime: { value: 0 }, uB: { value: 8 }, uCam: { value: camera.position }, uSun: { value: SUN }, uSky: { value: SKYMID }, uHor: { value: HORIZON },
-    uZ0: zoneU[0], uZ1: zoneU[1], uZ2: zoneU[2], uZ3: zoneU[3], uFog: { value: new THREE.Color(0x6a4a5a) }, uAmp: { value: 1 }, uSpec: { value: 1 } },
+    uZ0: zoneU[0], uZ1: zoneU[1], uZ2: zoneU[2], uZ3: zoneU[3], uSplitX: { value: 1 }, uFog: { value: new THREE.Color(0x6a4a5a) }, uAmp: { value: 1 }, uSpec: { value: 1 } },
   vertexShader: `uniform float uTime,uB,uAmp;varying vec3 vW;varying vec3 vN;
     float h(vec2 p){float b=smoothstep(uB-1.,uB+12.,max(abs(p.x),abs(p.y)));float a=(.55+b*1.6)*uAmp;
       return a*(.06*sin(p.x*.9+uTime*1.3)+.05*sin(p.y*1.1-uTime*1.1)+.035*sin((p.x+p.y)*1.7+uTime*1.9)+.02*sin((p.x-p.y)*2.6-uTime*2.4));}
     void main(){vec4 w=modelMatrix*vec4(position,1.);float e=.06;float y=h(w.xz);
       vN=normalize(vec3(-(h(w.xz+vec2(e,0.))-y)/e,1.,-(h(w.xz+vec2(0.,e))-y)/e));w.y+=y;vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-  fragmentShader: `uniform float uTime,uB,uSpec,uAmp;uniform vec3 uCam,uSun,uSky,uHor,uFog;uniform vec4 uZ0,uZ1,uZ2,uZ3;varying vec3 vW;varying vec3 vN;
+  fragmentShader: `uniform float uTime,uB,uSpec,uAmp;uniform vec3 uCam,uSun,uSky,uHor,uFog;uniform vec4 uZ0,uZ1,uZ2,uZ3;uniform float uSplitX;varying vec3 vW;varying vec3 vN;
     void main(){vec3 n=normalize(vN+vec3(.05*sin(vW.x*7.+uTime*3.)+.03*sin(vW.z*9.-uTime*2.1),0.,.05*sin(vW.z*8.+uTime*2.6)+.03*sin(vW.x*11.+uTime*3.3)));
       vec3 v=normalize(uCam-vW);float fr=pow(1.-max(dot(n,v),0.),4.);
       vec3 deep=vec3(.01,.07,.12),shal=vec3(.03,.22,.3);vec3 base=mix(deep,shal,clamp(.45+vW.y*3.,0.,1.));
@@ -354,7 +354,7 @@ const water = new THREE.Mesh((() => { const g = new THREE.PlaneGeometry(200, 200
         vec2 d=abs(fract(b+.5)-.5);vec2 fw=fwidth(b);
         float g=1.-min(smoothstep(0.,fw.x*1.2,d.x-.006),smoothstep(0.,fw.y*1.2,d.y-.006));
         col=mix(col,col*.62+zc.rgb*.03*zc.a,g*.55);
-        vec2 db=min(abs(b),abs(uB-abs(b)));float bd=1.-smoothstep(0.,fw.x*2.,min(db.x,db.y)-.02);
+        vec2 db=min(abs(b)+vec2((1.-uSplitX)*99.,0.),abs(uB-abs(b)));float bd=1.-smoothstep(0.,fw.x*2.,min(db.x,db.y)-.02);
         col=mix(col,col*.45,bd*.5);}
       float dist=length(vW-uCam);col=mix(col,uFog,smoothstep(40.,110.,dist));
       gl_FragColor=vec4(col,1.);}`,
@@ -878,7 +878,9 @@ const KILLCAM = { on: store.get('fr-killcam') !== 'off', t: null, saved: null, t
   end(t0) { this.goal = null; document.body.classList.remove('cine'); if (this.saved && (t0 == null || t0 === this.touched)) Object.assign(camGoal, this.saved); this.saved = null; },
 };
 renderer.domElement.addEventListener('pointerdown', () => { KILLCAM.touched++; if (KILLCAM.saved) { clearTimeout(KILLCAM.t); KILLCAM.saved = null; KILLCAM.goal = null; document.body.classList.remove('cine'); } });
-function viewAll() { Object.assign(camGoal, { tx: 0, tz: 0, r: fitRadius(2 * B + 1) * (camera.aspect < 0.8 ? 0.92 : 1), phi: camera.aspect < 0.8 ? 0.62 : 0.9 }); }
+function viewAll() { const port = camera.aspect < 0.8;
+  if (LAYOUT === 'duo' && port) { Object.assign(camGoal, { tx: 0, tz: -B / 2, theta: me === 1 ? Math.PI / 2 : -Math.PI / 2, r: fitRadius(B + 1.2) * 1.08, phi: 0.6 }); return; }
+  Object.assign(camGoal, { tx: 0, tz: 0, theta: 0, r: fitRadius(2 * B + 1) * (port ? 0.92 : 1), phi: port ? 0.62 : 0.9 }); }
 function viewZone(z) { const c = zoneCenter(z); Object.assign(camGoal, { tx: c.x, tz: c.z, r: fitRadius(B + 1.5) }); }
 const ptrs = new Map(); let pinch0 = 0, r0 = 0, tap = null;
 const cv = renderer.domElement;
@@ -972,12 +974,15 @@ let islandsFor = -1;
 const buoys = new THREE.Group(); scene.add(buoys); let buoySig = '';
 const BUOYM = { white: new THREE.MeshStandardMaterial({ color: 0xe6e1d3, roughness: 0.7 }), red: new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.6 }), rope: new THREE.MeshStandardMaterial({ color: 0x8a7a55, roughness: 1 }) };
 function buildBuoys(ps) {
-  const sig = B + ':' + ps.map((p) => (p ? 1 : 0)).join(''); if (sig === buoySig) return; buoySig = sig; buoys.clear();
+  const sig = B + ':' + LAYOUT + ':' + ps.map((p) => (p ? 1 : 0)).join(''); if (sig === buoySig) return; buoySig = sig; buoys.clear();
   const mk = (x, z, col) => { const g = new THREE.Group(); const b = cyl(0.07, 0.1, 0.16, col, 8); b.position.y = 0.06; g.add(b); const top = cyl(0.06, 0.07, 0.06, BUOYM.white, 8); top.position.y = 0.17; g.add(top);
     const pole = cyl(0.008, 0.008, 0.22, BUOYM.rope, 4); pole.position.y = 0.3; g.add(pole); g.position.set(x, 0, z); g.userData.base = { x, z }; buoys.add(g); };
-  const step = 2; for (let t = -B; t <= B + 0.001; t += step) { mk(t, 0, BUOYM.red); mk(0, t, BUOYM.red); [-B, B].forEach((e) => { mk(t, e, BUOYM.white); mk(e, t, BUOYM.white); }); }
+  const zEnd = LAYOUT === 'duo' ? 0 : B; const step = 2;
+  for (let t = -B; t <= B + 0.001; t += step) { mk(t, 0, BUOYM.red); mk(t, -B, BUOYM.white); if (LAYOUT !== 'duo') mk(t, B, BUOYM.white); }
+  for (let t = -B; t <= zEnd + 0.001; t += step) { if (LAYOUT !== 'teams' || Math.round(t / step) % 2 === 0) mk(0, t, LAYOUT === 'teams' ? BUOYM.white : BUOYM.red); mk(-B, t, BUOYM.white); mk(B, t, BUOYM.white); }
     const rope = (x1, z1, x2, z2) => { const len = Math.hypot(x2 - x1, z2 - z1); const r = cyl(0.012, 0.012, len, BUOYM.rope, 4); r.rotation.z = Math.PI / 2; r.rotation.y = -Math.atan2(z2 - z1, x2 - x1); r.position.set((x1 + x2) / 2, 0.05, (z1 + z2) / 2); r.userData.rope = 1; buoys.add(r); };
-  rope(-B, 0, B, 0); rope(0, -B, 0, B); rope(-B, -B, B, -B); rope(-B, B, B, B); rope(-B, -B, -B, B); rope(B, -B, B, B);
+  if (LAYOUT === 'duo') { rope(-B, 0, B, 0); rope(0, -B, 0, 0); rope(-B, -B, B, -B); rope(-B, -B, -B, 0); rope(B, -B, B, 0); }
+  else { rope(-B, 0, B, 0); if (LAYOUT !== 'teams') rope(0, -B, 0, B); rope(-B, -B, B, -B); rope(-B, B, B, B); rope(-B, -B, -B, B); rope(B, -B, B, B); }
 }
 const flags = new THREE.Group(); scene.add(flags); let flagSig = '';
 function buildFlags(ps, G) { const sig = B + ':' + ps.map((p, z) => (p ? z + (G && p.alive === false ? 'x' : '') : '-')).join(''); if (sig === flagSig) return; flagSig = sig; flags.clear();
@@ -985,8 +990,11 @@ function buildFlags(ps, G) { const sig = B + ':' + ps.map((p, z) => (p ? z + (G 
     const pole = cyl(0.025, 0.03, 1.5, BUOYM.rope, 6); pole.position.y = 0.75; g.add(pole); const base = cyl(0.18, 0.22, 0.2, BUOYM.red, 10); base.position.y = 0.05; g.add(base);
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.36, 6, 1), new THREE.MeshStandardMaterial({ color: G && p.alive === false ? 0x333333 : FR.COLORS[z], side: THREE.DoubleSide, roughness: 0.8 }));
     fl.position.set(0.32, 1.3, 0); g.add(fl); g.userData.flag = fl; g.rotation.y = Math.atan2(-zz, x) + Math.PI; g.scale.setScalar(1.7); flags.add(g); }); }
+// Board layouts: a 1 v 1 uses only the top two boards, turned so they stack on the phone and fill the screen;
+// 2 v 2 teammates share a row, so each team gets one big board with no line between the teammates.
+let LAYOUT = 'four';
 function setZones(G, players) {
-  const ps = players || (G && G.players) || []; buildBuoys([0, 1, 2, 3].map((z) => ps[z])); buildFlags([0, 1, 2, 3].map((z) => ps[z]), G);
+  const ps = players || (G && G.players) || []; LAYOUT = ps.length === 2 ? 'duo' : G && G.teams || (!G && ps.length === 4 && store.get('fr-teams') === 'on' && mode === 'local') ? 'teams' : 'four'; try { water.material.uniforms.uSplitX.value = LAYOUT === 'teams' ? 0 : 1; } catch (e) {} buildBuoys([0, 1, 2, 3].map((z) => ps[z])); buildFlags([0, 1, 2, 3].map((z) => ps[z]), G);
   for (let z = 0; z < 4; z++) { const p = ps[z]; const c = new THREE.Color(p ? FR.COLORS[z] : '#334');
     zoneU[z].value.set(c.r, c.g, c.b, p ? (G && p.alive === false ? 0.15 : 1) : 0); }
   if (islandsFor !== ps.length) { islandsFor = ps.length; islands.clear(); lighthouseLights = []; for (let z = ps.length; z < 4; z++) buildIsland(z); }
