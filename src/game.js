@@ -263,7 +263,7 @@ const buzz = (p) => HAP.pat(p);
 
 /* ======================= SCENE ======================= */
 const stage = $('#stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); renderer.localClippingEnabled = true;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -502,12 +502,12 @@ const MODELS = { on: store.get('fr-models') !== 'classic', lib: {}, ready: false
     m.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); if (tint && o.material.color) o.material.color.lerp(tint, 0.5); } });
     m.scale.setScalar(L); m.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3());
     const wMax = style === 'patrol' || style === 'tender' ? 0.62 : 0.7; if (sz.z > wMax) m.scale.z *= wMax / sz.z; const hMax = sub ? 0.34 : 0.95; if (sz.y > hMax) m.scale.y *= hMax / sz.y;
-    m.position.y = sub ? -0.24 : -0.1; g.add(m); m.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(m); sz = b.getSize(new THREE.Vector3());
+    m.position.y = sub ? -0.11 : -0.1; g.add(m); m.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(m); sz = b.getSize(new THREE.Vector3());
     // Player-colour waterline so you can tell fleets apart, plus hidden gun mounts for the firing effects.
     const stripe = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.5 });
-    [-1, 1].forEach((sd) => { const st = new THREE.Mesh(new THREE.BoxGeometry(L * 0.8, 0.035, 0.012), stripe); st.position.set(0, 0.03, sd * (sz.z / 2 * 0.92 + 0.005)); g.add(st); });
+    [-1, 1].forEach((sd) => { const st = new THREE.Mesh(new THREE.BoxGeometry(L * 0.8, 0.035, 0.012), stripe); st.position.set(0, sub ? b.max.y * 0.55 : 0.03, sd * (sz.z / 2 * (sub ? 0.7 : 0.92) + 0.005)); if (sub) st.scale.x = 0.6; g.add(st); });
     const flag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.01), stripe); flag.position.set(-L * 0.42, b.max.y + 0.06, 0); g.add(flag);
-    g.userData.deckY = Math.max(0.12, b.max.y * (sub ? 0.7 : 0.38)); [0.28, -0.22].forEach((x) => { const t = new THREE.Group(); t.position.set(x * L, b.max.y * 0.55, 0); g.add(t); g.userData.turrets.push(t); });
+    g.userData.L = L; g.userData.deckY = Math.max(0.12, b.max.y * (sub ? 0.7 : 0.38)); [0.28, -0.22].forEach((x) => { const t = new THREE.Group(); t.position.set(x * L, b.max.y * 0.55, 0); g.add(t); g.userData.turrets.push(t); });
     return g; },
 };
 $$('#modelSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (MODELS.on ? 'real' : 'classic')); b.addEventListener('click', () => { MODELS.on = b.dataset.n === 'real'; store.set('fr-models', b.dataset.n); $$('#modelSel button').forEach((q) => q.classList.toggle('on', q === b)); MODELS.ready = true; MODELS.done(); if (!MODELS.on) { shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); if (latest) syncShips(latest, false); } }); });
@@ -871,8 +871,16 @@ function frameBody() {
   water.material.uniforms.uTime.value = T;
   for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; a.t += dt; const k = Math.min(1, a.t / a.dur); a.fn(k, dt); if (k >= 1) { anims.splice(i, 1); a.done && a.done(); } }
   shipGroup.children.forEach((g) => { const b = g.userData.base; if (!b) return; const h = waveH(b.x, b.z, T);
-    if (g.userData.sunk) { const u = g.userData; u.sinkK = Math.min(1, (u.sinkK || 0) + dt * 0.22); const k = u.sinkK, e = k * k;
-      g.position.y = h - 0.05 - 1.4 * e; g.rotation.x = (u.roll || 0.4) * Math.min(1, k * 1.6); g.rotation.z = 0.32 * e; if (u.foam) u.foam.visible = k < 0.6;
+    if (g.userData.sunk) { const u = g.userData; u.sinkK = Math.min(1, (u.sinkK || 0) + dt * (u.split ? 0.14 : 0.22)); const k = u.sinkK, e = k * k;
+      if (u.split && !u.halves && k < 0.9) splitShip(g);
+      if (u.halves) { const [A, B, pA, pB] = u.halves, rise = Math.min(1, k * 2.2), L2 = (u.L || 3) / 2;
+        g.position.y = h - 0.1 * rise - 1.7 * Math.max(0, k - 0.35) * Math.max(0, k - 0.35) * 2.4; g.rotation.x = 0.12 * rise; g.rotation.z = 0;
+        A.rotation.z = 0.55 * rise; B.rotation.z = -0.62 * rise; A.position.set(0.12 * rise, -0.05 * rise, 0); B.position.set(-0.12 * rise, -0.05 * rise, 0);
+        g.updateMatrixWorld(true); pA.copy(u.lpA).applyMatrix4(A.matrixWorld); pB.copy(u.lpB).applyMatrix4(B.matrixWorld);
+        if (Math.random() < 0.4 && k < 0.85) { const p = g.localToWorld(V(rand(-0.12, 0.12), 0.1, rand(-0.15, 0.15))); SMOKE.spawn(2, p, V(rand(-.15, .15), rand(.8, 1.3), rand(-.15, .15)), 3.2, rand(.6, .9)); if (Math.random() < 0.4) FX.spawn(0, p.clone(), V(rand(-.3, .3), rand(.8, 1.4), rand(-.3, .3)), rand(.4, .7), 0.4); }
+        if (Math.random() < 0.15 && k < 0.8) SMOKE.spawn(3, g.localToWorld(V(rand(-L2, L2), 0, rand(-0.3, 0.3))).setY(0.05), V(rand(-.3, .3), rand(.4, .9), rand(-.3, .3)), 0.8, 0.15);
+        if (u.foam) u.foam.visible = k < 0.6; }
+      else { g.position.y = h - 0.05 - 1.4 * e; g.rotation.x = (u.roll || 0.4) * Math.min(1, k * 1.6); g.rotation.z = 0.32 * e; } if (u.foam) u.foam.visible = k < 0.6;
       if (k > 0.35 && !u.scorched) { u.scorched = true; g.traverse((o) => { if (o.isMesh && o !== u.foam && o.material && o.material.color && !o.material.isMeshBasicMaterial) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); } }); }
       if (k < 1 && Math.random() < 0.5) { const p = g.localToWorld(V(rand(-0.5, 0.5) * (u.L || 1), 0.3, 0)); if (p.y > -0.1) { FX.spawn(0, p, V(rand(-.2, .2), rand(.8, 1.5), rand(-.2, .2)), rand(.5, .9), rand(.4, .7)); SMOKE.spawn(2, p.clone(), V(rand(-.2, .2), rand(.7, 1.3), rand(-.2, .2)), 3, rand(.5, .8)); } else SMOKE.spawn(3, p.setY(0.05), V(rand(-.3, .3), rand(.5, 1.2), rand(-.3, .3)), 0.7, 0.12); } }
     else { const dm = g.userData.dmg || 0; const dive = g.userData.sub && !dm ? -0.16 * Math.max(0, Math.min(1, (Math.sin(T * 0.3 + b.x * 1.7) - 0.1) * 2.5)) : 0; g.position.y = h + 0.02 - dm * 0.12 + dive; g.rotation.z = Math.sin(T * 1.3 + b.x) * 0.04 + dm * 0.08; g.rotation.x = Math.sin(T * 1.1 + b.z) * 0.03 + dm * 0.17;
@@ -938,7 +946,7 @@ function syncShips(G, animate) {
     if (!g || g.userData.sig !== sig) { if (g) shipGroup.remove(g); g = buildShip(s.k, s.cells.length, FR.COLORS[p], P.skin, s.style); decorateShip(g, s); g.userData.sig = sig; placeShip(g, s); shipGroup.add(g); shipMeshes.set(k, g); }
     applyDamage(g, G, s);
     const sunk = G.sunk.some((q) => q.p === p && q.i === i);
-    if (sunk && !g.userData.sunk) { g.userData.sunk = true; g.userData.roll = (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.5); if (!animate) g.userData.sinkK = 1; } }));
+    if (sunk && !g.userData.sunk) { g.userData.sunk = true; g.userData.roll = (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.5); if (!animate) g.userData.sinkK = 1; else if (s.cells.length >= 3 && s.k !== 'submarine' && Math.random() < 0.75) g.userData.split = true; } }));
   for (const [k, g] of shipMeshes) if (!want.has(k)) { shipGroup.remove(g); shipMeshes.delete(k); }
 }
 function syncMarkers(G) {
@@ -1068,6 +1076,13 @@ const crew = []; let lastCrewSplash = 0;
 const sailorMats = [new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.8 }), new THREE.MeshStandardMaterial({ color: 0x1d2b4a, roughness: 0.8 })];
 const skinTones = [0xf1c8a5, 0xd9a47c, 0xa8724f, 0x6e4a32].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 }));
 const ringMat = new THREE.MeshStandardMaterial({ color: 0xff6a1a, roughness: 0.6 });
+// Break a sinking ship in two: duplicate it, clip each copy to one half, then tip the halves apart (bow and stern rise).
+function splitShip(g) { const u = g.userData; const kids = [...g.children]; const A = new THREE.Group(), B = new THREE.Group(); kids.forEach((c) => A.add(c));
+  const pA = new THREE.Plane(), pB = new THREE.Plane(); u.lpA = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0.02); u.lpB = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0.02);
+  const Bc = A.clone(true); Bc.children.forEach((c) => B.add(c));
+  [[A, pA], [B, pB]].forEach(([H, pl]) => H.traverse((o) => { if (o.isMesh && o.material) { o.material = Array.isArray(o.material) ? o.material.map((m) => { const q = m.clone(); q.clippingPlanes = [pl]; q.clipShadows = true; return q; }) : Object.assign(o.material.clone(), { clippingPlanes: [pl], clipShadows: true }); } }));
+  g.add(A); g.add(B); u.halves = [A, B, pA, pB]; u.flames = null;
+  const mid = g.localToWorld(V(0, 0.2, 0)); try { explode(mid, 1.6); } catch (e) {} SFX.at(mid).boom(1.4); shake = Math.max(shake, 0.25); setTimeout(() => SFX.at(null).groan && SFX.groan(), 700); }
 function crewAbandon(mesh) {
   if (!mesh) return; const L = mesh.userData.L || 2;
   for (let i = 0; i < 10; i++) {
@@ -2562,5 +2577,5 @@ renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); SEASON.claim(); setInterval(() => CUP.note(), 600000); })();
 if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
-window.__fr = { MODELS, buildShip, MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__fr = { MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
