@@ -829,6 +829,14 @@ const radarMarks = new THREE.Group(); scene.add(radarMarks);
 /* ======================= CAMERA CONTROL ======================= */
 const camS = { theta: 0.0, phi: 0.95, r: 26, tx: 0, tz: 0 }, camGoal = { ...camS };
 function fitRadius(span) { const a = camera.aspect; const vf = camera.fov * Math.PI / 180; const need = span / (2 * Math.tan(vf / 2)) / Math.min(1, a * 1.05); return need * 1.15 + 2; }
+// Kill-cam: a short cinematic close-up when you sink a ship or lose one. Any touch ends it. Switch in Settings.
+const KILLCAM = { on: store.get('fr-killcam') !== 'off', t: null, saved: null, touched: 0,
+  show(ctr, len = 3) { if (!this.on || !ctr) return; if (!this.saved) this.saved = { ...camGoal }; const t0 = this.touched;
+    this.goal = { tx: ctr.x, tz: ctr.z, r: 6.5 + len * 1.3, phi: 0.62, theta: camGoal.theta + 0.6 }; document.body.classList.add('cine');
+    clearTimeout(this.t); this.t = setTimeout(() => this.end(t0), 3400); },
+  end(t0) { this.goal = null; document.body.classList.remove('cine'); if (this.saved && (t0 == null || t0 === this.touched)) Object.assign(camGoal, this.saved); this.saved = null; },
+};
+renderer.domElement.addEventListener('pointerdown', () => { KILLCAM.touched++; if (KILLCAM.saved) { clearTimeout(KILLCAM.t); KILLCAM.saved = null; KILLCAM.goal = null; document.body.classList.remove('cine'); } });
 function viewAll() { Object.assign(camGoal, { tx: 0, tz: 0, r: fitRadius(2 * B + 1) * (camera.aspect < 0.8 ? 0.92 : 1), phi: camera.aspect < 0.8 ? 0.62 : 0.9 }); }
 function viewZone(z) { const c = zoneCenter(z); Object.assign(camGoal, { tx: c.x, tz: c.z, r: fitRadius(B + 1.5) }); }
 const ptrs = new Map(); let pinch0 = 0, r0 = 0, tap = null;
@@ -860,6 +868,7 @@ function frame() {
 }
 function frameBody() {
   const rdt = Math.min(0.05, clock.getDelta()); const dt = rdt * timeScale; T += dt;
+  if (KILLCAM.goal) Object.assign(camGoal, KILLCAM.goal);
   for (const k of ['theta', 'phi', 'r', 'tx', 'tz']) camS[k] += (camGoal[k] - camS[k]) * Math.min(1, rdt * (cine ? 2.2 : 4));
   if (mode === 'home') camGoal.theta += rdt * 0.06;
   if (cine) camGoal.theta += rdt * 0.25;
@@ -1185,6 +1194,7 @@ async function playEvents(evs, G, prev) {
       const final = evs.some((e) => e.t === 'elim' && e.p === ev.p);
       syncShips({ ...G, status: 'playing' }, true); const mesh = shipMeshes.get(ev.p + '-' + ev.i); const ctr = shipCenter(s);
       SFX.at(null).groan(); crewAbandon(mesh); oilSlick(ctr); buzz(ev.p === me ? [200, 80, 300] : 60);
+      if ((ev.by === me || ev.p === me) && !REPLAY.on) KILLCAM.show(ctr, s.cells.length);
       s.cells.forEach(([x, y], j) => setTimeout(() => explode(cell(x, y), 0.8), 200 + j * 260));
       const title = (ev.p === me ? 'Your ' : G.players[ev.p].name + "'s ") + names + ' is going down';
       const sub = final ? G.players[ev.p].name + "'s last ship. Fleet destroyed!" : 'Sunk by ' + (ev.by === me ? 'you' : G.players[ev.by].name) + '. Crew abandoning ship';
@@ -1969,6 +1979,7 @@ $$('#callSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === 
 $$('#mthemeSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === MUSIC.theme); b.addEventListener('click', () => { audioOn(); MUSIC.setTheme(b.dataset.n); if (!MUSIC.on) MUSIC.setOn(true); $$('#mthemeSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#sfxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === SFX.pack); b.addEventListener('click', () => { audioOn(); SFX.pack = b.dataset.n; store.set('fr-sfxpack', b.dataset.n); $$('#sfxSel button').forEach((q) => q.classList.toggle('on', q === b)); SFX.boom(); }); });
 $$('#hapSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (HAP.on ? 'on' : 'off')); b.addEventListener('click', () => { HAP.on = b.dataset.n === 'on'; store.set('fr-hap', b.dataset.n); $$('#hapSel button').forEach((q) => q.classList.toggle('on', q === b)); HAP.hit('HEAVY'); }); });
+$$('#kcSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (KILLCAM.on ? 'on' : 'off')); b.addEventListener('click', () => { KILLCAM.on = b.dataset.n === 'on'; store.set('fr-killcam', b.dataset.n); $$('#kcSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#againSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-again') || 'on')); b.addEventListener('click', () => { store.set('fr-again', b.dataset.n); $$('#againSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#reefSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-reefs') || 'on')); b.addEventListener('click', () => { store.set('fr-reefs', b.dataset.n); $$('#reefSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#wxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-wx') || 'dusk')); b.addEventListener('click', () => { store.set('fr-wx', b.dataset.n); $$('#wxSel button').forEach((q) => q.classList.toggle('on', q === b)); if (mode === 'home') WX.set(WX.pref()); }); });
@@ -2577,5 +2588,5 @@ renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); SEASON.claim(); setInterval(() => CUP.note(), 600000); })();
 if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
-window.__fr = { MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__fr = { KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
