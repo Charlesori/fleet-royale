@@ -507,7 +507,7 @@ const MODELS = { on: store.get('fr-models') !== 'classic', lib: {}, ready: false
     const stripe = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.5 });
     [-1, 1].forEach((sd) => { const st = new THREE.Mesh(new THREE.BoxGeometry(L * 0.8, 0.035, 0.012), stripe); st.position.set(0, 0.03, sd * (sz.z / 2 * 0.92 + 0.005)); g.add(st); });
     const flag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.01), stripe); flag.position.set(-L * 0.42, b.max.y + 0.06, 0); g.add(flag);
-    [0.28, -0.22].forEach((x) => { const t = new THREE.Group(); t.position.set(x * L, b.max.y * 0.55, 0); g.add(t); g.userData.turrets.push(t); });
+    g.userData.deckY = Math.max(0.12, b.max.y * (sub ? 0.7 : 0.38)); [0.28, -0.22].forEach((x) => { const t = new THREE.Group(); t.position.set(x * L, b.max.y * 0.55, 0); g.add(t); g.userData.turrets.push(t); });
     return g; },
 };
 $$('#modelSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (MODELS.on ? 'real' : 'classic')); b.addEventListener('click', () => { MODELS.on = b.dataset.n === 'real'; store.set('fr-models', b.dataset.n); $$('#modelSel button').forEach((q) => q.classList.toggle('on', q === b)); MODELS.ready = true; MODELS.done(); if (!MODELS.on) { shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); if (latest) syncShips(latest, false); } }); });
@@ -568,12 +568,21 @@ function buildShip(k, len, color, skin, style) {
   g.traverse((o) => { if (o.isMesh) { o.userData.baseMat = o.material; if (o !== foam && !(o.material && o.material.isMeshBasicMaterial)) o.castShadow = true; } });
   return g;
 }
+const FLAMEG = new THREE.ConeGeometry(0.075, 0.26, 7, 1, true); FLAMEG.translate(0, 0.13, 0);
+const FLAMEM = [0xd8580c, 0xe8901e, 0xb8300a].map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.8, blending: THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide }));
+const OILM = new THREE.MeshBasicMaterial({ color: 0x08070a, transparent: true, opacity: 0.5, depthWrite: false });
 const DMGM = { char: new THREE.MeshBasicMaterial({ color: 0x0b0a08, transparent: true, opacity: 0.85, depthWrite: false }), shard: new THREE.MeshStandardMaterial({ color: 0x23201c, roughness: 1, flatShading: true }), ember: new THREE.MeshBasicMaterial({ color: 0xff6a1a }) };
 function applyDamage(g, G, s) {
   const n = s.cells.length, hits = []; s.cells.forEach(([x, y], j) => { const sh = G.shots[FR.key(x, y)]; if (sh && sh.r === 'h') hits.push(j); });
   const sig = hits.join(','); if (g.userData.dmgSig === sig) return; g.userData.dmgSig = sig;
   if (g.userData.dmgG) g.remove(g.userData.dmgG); const d = new THREE.Group(); g.userData.dmgG = d; g.add(d); g.userData.smokes = []; g.userData.dmg = hits.length / n;
-  hits.forEach((j) => { const lx = (n - 1) / 2 - j, top = 0.2;
+  const dm = g.userData.dmg; g.userData.flames = [];
+  // Soot: the whole hull darkens as damage builds (models and classic hulls alike).
+  if (!g.userData.base0) { g.userData.base0 = new Map(); g.traverse((o) => { if (o.isMesh && o.material && o.material.color && !o.material.isMeshBasicMaterial && !o.material.emissiveIntensity) { o.material = o.material.clone(); g.userData.base0.set(o, o.material.color.clone()); } }); }
+  g.userData.base0.forEach((c, o) => { o.material.color.copy(c).lerp(new THREE.Color(0x1a1614), dm * 0.45); });
+  if (dm > 0) { const oil = new THREE.Mesh(new THREE.CircleGeometry(0.4 + n * 0.25 * dm, 18), OILM); oil.rotation.x = -Math.PI / 2; oil.scale.set(1.6, 1, 1); oil.position.set(0, 0.012, 0); d.add(oil); }
+  hits.forEach((j) => { const lx = (n - 1) / 2 - j, top = g.userData.deckY != null ? g.userData.deckY : 0.2;
+    const nf = 2 + Math.round(dm * 2); for (let k = 0; k < nf; k++) { const f = new THREE.Mesh(FLAMEG, FLAMEM[k % 3]); f.position.set(lx + rand(-0.14, 0.14), top + 0.02, rand(-0.12, 0.12)); f.userData.ph = Math.random() * 9; f.userData.sz = (0.5 + dm * 0.55) * rand(0.7, 1.15); d.add(f); g.userData.flames.push(f); }
     const ch = new THREE.Mesh(new THREE.CircleGeometry(0.26, 10), DMGM.char); ch.rotation.x = -Math.PI / 2; ch.position.set(lx, top + 0.01, 0); d.add(ch);
     for (let k = 0; k < 4; k++) { const sh = new THREE.Mesh(new THREE.TetrahedronGeometry(0.05 + Math.random() * 0.04, 0), DMGM.shard); sh.position.set(lx + rand(-0.15, 0.15), top + 0.03, rand(-0.15, 0.15)); sh.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3)); d.add(sh); }
     const em = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), DMGM.ember); em.position.set(lx, top + 0.04, 0); d.add(em);
@@ -866,8 +875,10 @@ function frameBody() {
       g.position.y = h - 0.05 - 1.4 * e; g.rotation.x = (u.roll || 0.4) * Math.min(1, k * 1.6); g.rotation.z = 0.32 * e; if (u.foam) u.foam.visible = k < 0.6;
       if (k > 0.35 && !u.scorched) { u.scorched = true; g.traverse((o) => { if (o.isMesh && o !== u.foam && o.material && o.material.color && !o.material.isMeshBasicMaterial) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); } }); }
       if (k < 1 && Math.random() < 0.5) { const p = g.localToWorld(V(rand(-0.5, 0.5) * (u.L || 1), 0.3, 0)); if (p.y > -0.1) { FX.spawn(0, p, V(rand(-.2, .2), rand(.8, 1.5), rand(-.2, .2)), rand(.5, .9), rand(.4, .7)); SMOKE.spawn(2, p.clone(), V(rand(-.2, .2), rand(.7, 1.3), rand(-.2, .2)), 3, rand(.5, .8)); } else SMOKE.spawn(3, p.setY(0.05), V(rand(-.3, .3), rand(.5, 1.2), rand(-.3, .3)), 0.7, 0.12); } }
-    else { const dm = g.userData.dmg || 0; const dive = g.userData.sub && !dm ? -0.16 * Math.max(0, Math.min(1, (Math.sin(T * 0.3 + b.x * 1.7) - 0.1) * 2.5)) : 0; g.position.y = h + 0.02 - dm * 0.07 + dive; g.rotation.z = Math.sin(T * 1.3 + b.x) * 0.04 + dm * 0.1; g.rotation.x = Math.sin(T * 1.1 + b.z) * 0.03 + dm * 0.08;
-      const sm = g.userData.smokes; if (sm && sm.length && Math.random() < 0.18 * sm.length) { const p = g.localToWorld(sm[Math.floor(Math.random() * sm.length)].clone()); SMOKE.spawn(2, p, V(rand(-.1, .1), rand(.5, .9), rand(-.1, .1)), 2.2, 0.28); if (Math.random() < 0.3) FX.spawn(0, p.clone(), V(rand(-.1, .1), rand(.3, .6), rand(-.1, .1)), rand(.2, .35), 0.3); } if (g.userData.foam) g.userData.foam.material.opacity = 0.5 + Math.sin(T * 2 + b.x) * 0.15; } });
+    else { const dm = g.userData.dmg || 0; const dive = g.userData.sub && !dm ? -0.16 * Math.max(0, Math.min(1, (Math.sin(T * 0.3 + b.x * 1.7) - 0.1) * 2.5)) : 0; g.position.y = h + 0.02 - dm * 0.12 + dive; g.rotation.z = Math.sin(T * 1.3 + b.x) * 0.04 + dm * 0.08; g.rotation.x = Math.sin(T * 1.1 + b.z) * 0.03 + dm * 0.17;
+      const fl = g.userData.flames; if (fl) for (const f of fl) { const q = f.userData.ph + T * 13; const sz = f.userData.sz; f.scale.set(sz * (0.8 + 0.25 * Math.sin(q * 1.7)), sz * (0.75 + 0.45 * Math.abs(Math.sin(q))), sz * (0.8 + 0.25 * Math.cos(q * 1.3))); f.rotation.y = q * 0.3; }
+      { const sk = g.userData.smokes; if (dm > 0.3 && Math.random() < dm * 0.04 && sk && sk.length) { const p = g.localToWorld(sk[Math.floor(Math.random() * sk.length)].clone()); FX.spawn(0, p, V(rand(-.6, .6), rand(.8, 1.6), rand(-.6, .6)), rand(.08, .14), 0.5); } }
+      const sm = g.userData.smokes; if (sm && sm.length && Math.random() < 0.18 * sm.length * (1 + dm)) { const p = g.localToWorld(sm[Math.floor(Math.random() * sm.length)].clone()); SMOKE.spawn(2, p, V(rand(-.1, .1), rand(.5, .9), rand(-.1, .1)), 2.2 + dm * 1.5, 0.28 + dm * 0.25); if (Math.random() < 0.3) FX.spawn(0, p.clone(), V(rand(-.1, .1), rand(.3, .6), rand(-.1, .1)), rand(.2, .35), 0.3); } if (g.userData.foam) g.userData.foam.material.opacity = 0.5 + Math.sin(T * 2 + b.x) * 0.15; } });
   markers.children.forEach((g) => { const u = g.userData; g.position.y = waveH(u.x, u.z, T) * (u.r === 'm' ? 1 : 0.4); });
   emitAcc += dt; if (emitAcc > 0.06) { emitAcc = 0; burning.forEach((b) => { const sunk = b.sunk;
     if (!sunk) { FX.spawn(0, V(b.x + rand(-.18, .18), 0.25, b.z + rand(-.18, .18)), V(rand(-.25, .25), rand(.7, 1.4), rand(-.25, .25)), rand(.5, .9), rand(.4, .7)); FX.spawn(0, V(b.x, 0.2, b.z), V(0, rand(.3, .6), 0), .4, .8); }
