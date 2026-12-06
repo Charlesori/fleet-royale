@@ -994,7 +994,7 @@ function syncShips(G, animate) {
   const want = new Set();
   G.players.forEach((P, p) => P.fleet.forEach((s, i) => { if (!shipVisible(G, p, i)) return; const k = p + '-' + i; want.add(k);
     let g = shipMeshes.get(k); const sig = JSON.stringify(s.cells) + (P.skin || '') + (s.style || '') + (s.def | 0) + (s.stealth | 0) + (s.crew | 0);
-    if (!g || g.userData.sig !== sig) { if (g) shipGroup.remove(g); g = buildShip(s.k, s.cells.length, FR.COLORS[p], P.skin, s.style); decorateShip(g, s); g.userData.sig = sig; placeShip(g, s); shipGroup.add(g); shipMeshes.set(k, g); }
+    if (!g || g.userData.sig !== sig) { if (g) shipGroup.remove(g); g = buildShip(s.k, s.cells.length, FR.COLORS[p], P.skin, s.style); decorateShip(g, s); if (p === me && !P.bot && CREW.lvl(s.cls) >= 5) { const ch = new THREE.Group(); [0, 0.07].forEach((dy) => { [-1, 1].forEach((sd) => { const b = box(0.14, 0.025, 0.03, UPM.gold); b.position.set(sd * 0.05, dy, 0); b.rotation.z = sd * 0.55; ch.add(b); }); }); ch.position.set(-s.cells.length * 0.3, (g.userData.deckY || 0.2) + 0.35, 0); g.add(ch); } g.userData.sig = sig; placeShip(g, s); shipGroup.add(g); shipMeshes.set(k, g); }
     applyDamage(g, G, s);
     const sunk = G.sunk.some((q) => q.p === p && q.i === i);
     if (sunk && !g.userData.sunk) { g.userData.sunk = true; g.userData.roll = (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.5); if (!animate) g.userData.sinkK = 1; else if (s.cells.length >= 3 && s.k !== 'submarine' && Math.random() < 0.75) g.userData.split = true; } }));
@@ -1533,7 +1533,8 @@ const PROF = {
   },
   save() { const p = this.p; p.rank = META.rankOf(p.xp); store.set('fr-profile', JSON.stringify(p));
     if (BK.db && BK.uid) BK.db.doc('profiles/' + BK.uid).set(JSON.parse(JSON.stringify(p))).catch(() => {}); renderMe(); },
-  seatInfo(n = 4, pu = 3) { const p = this.p; return { captain: p.captain || '', doctrine: p.doctrine || '', name: p.name, rank: META.rankOf(p.xp), skin: p.skin, flag: p.flag || '', mk: META.mkOf(p), ...META.seatGear(p, n, pu) }; },
+  seatInfo(n = 4, pu = 3) { const p = this.p; const gear = META.seatGear(p, n, pu); try { gear.ships = (gear.ships || []).map((u) => (typeof u === 'object' && CREW.lvl(FR.HULLS[u.sid].cls) >= 3 ? { ...u, crew: 1 } : u)); } catch (e) {}
+    return { captain: p.captain || '', doctrine: p.doctrine || '', name: p.name, rank: META.rankOf(p.xp), skin: p.skin, flag: p.flag || '', mk: META.mkOf(p), ...gear }; },
 };
 function renderMe() {
   const p = PROF.p, r = META.rankOf(p.xp), R = META.RANKS, nx = R[r + 1];
@@ -1674,6 +1675,7 @@ async function renderHangar() {
       if (!un) it.classList.add('tryon');
       if (!un && k.price) { const b = el('button', 'buy', k.price + ' gold'); b.disabled = p.gold < k.price; b.style.justifySelf = 'start'; b.style.marginTop = '6px'; b.onclick = () => shopBuy('skin', k.id); it.querySelector('.tx').appendChild(b); }
       body.appendChild(it); });
+  } else if (htab === 'crew') { CREW.render(body);
   } else if (htab === 'medals') { MEDAL.render(body);
   } else if (htab === 'pass') { PASS.render(body);
   } else if (htab === 'daily') {
@@ -2096,7 +2098,7 @@ function finishGame(G) { if (REPLAY.on || WATCH.on) return; if (mode === 'online
     PROF.save(); setTimeout(() => toast('Mission cleared: +' + (first ? m.gold : Math.round(m.gold / 4)) + ' gold', '#ffc53d', 3500), 1500); } if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
   const P = G.players[me]; let rep = null;
   if (P && !P.bot) { const mult = mode === 'local' ? [0.7, 1, 1.3, 1.6][G.diff == null ? 1 : G.diff] : 1;
-    const r = META.recordGame(PROF.p, G, me, mode === 'online', mult); if (!r.dup) { PROF.p = r.p; PROF.save(); rep = r; CUP.award(G, r); SEASON.award(G); PASS.add(r.total | 0); HEAT.note(G); MEDAL.check(); } }
+    const r = META.recordGame(PROF.p, G, me, mode === 'online', mult); if (!r.dup) { PROF.p = r.p; PROF.save(); rep = r; CUP.award(G, r); SEASON.award(G); PASS.add(r.total | 0); HEAT.note(G); try { CREW.award(G); } catch (e) {} MEDAL.check(); } }
   showOver(G, rep);
 }
 function showOver(G, rep) {
@@ -2396,6 +2398,20 @@ $('#btnFrAdd').addEventListener('click', () => FRIENDS.add($('#frCode').value));
 $('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS.add($('#frCode').value); });
 $('#btnInvJoin').addEventListener('click', () => { const c = FRIENDS.cur; if (!c) return; FRIENDS.dismiss(); NET.join(c.code); });
 $('#btnInvX').addEventListener('click', () => FRIENDS.dismiss());
+
+/* ======================= CREW: a named officer per ship class who levels up with every battle ======================= */
+const CREW = { STEPS: [0, 5, 15, 30, 50], NAMES: { carrier: 'Bosun Botha', battleship: 'Gunner Naidoo', cruiser: 'Lt. van Wyk', destroyer: 'Chief Dlamini', submarine: 'Sparks Mokoena', patrol: 'Cox Pillay' },
+  ICON: { carrier: '✈', battleship: '💥', cruiser: '📡', destroyer: '⚓', submarine: '🌊', patrol: '🚤' },
+  xp(c) { return ((PROF.p.crewxp || {})[c]) | 0; }, lvl(c) { const x = this.xp(c); let l = 1; this.STEPS.forEach((t, i) => { if (x >= t) l = i + 1; }); return l; },
+  perk(l) { return ['Fresh recruits', 'Drilled crew: veteran badge', 'Damage control: repairs one hit every battle (free crew upgrade)', 'Prize crew: +5% gold from every battle', 'Legendary: gold chevron on the ship'][l - 1]; },
+  award(G) { const P = G && G.players[me]; if (!P || P.bot || G.puzzle || G.hot) return; const won = iWon(G), x = (PROF.p.crewxp = PROF.p.crewxp || {}), ups = [];
+    P.fleet.forEach((sh, i) => { const c = sh.cls; if (!this.NAMES[c]) return; const before = this.lvl(c); const alive = !G.sunk.some((z) => z.p === me && z.i === i); x[c] = (x[c] | 0) + 1 + (alive ? 1 : 0) + (won ? 1 : 0); if (this.lvl(c) > before) ups.push(c); });
+    const vets = Object.keys(this.NAMES).filter((c) => this.lvl(c) >= 4).length; if (vets) { const bonus = Math.round(40 * 0.05 * vets * 5); PROF.p.gold = (PROF.p.gold | 0) + bonus; }
+    PROF.save(); ups.forEach((c, k) => setTimeout(() => { toast(this.NAMES[c] + ' reached crew level ' + this.lvl(c) + ': ' + this.perk(this.lvl(c)), '#45e08a', 4200); SFX.ok(); }, 6000 + k * 4500)); },
+  render(body) { body.appendChild(el('p', 'note', 'Every battle trains the crews of the ships you take: +1 for sailing, +1 if the ship survives, +1 for a win. Level 3 gives that class a free damage-control team, level 4 earns extra gold, level 5 shows a gold chevron.'));
+    Object.keys(this.NAMES).forEach((c) => { const l = this.lvl(c), x = this.xp(c), nx = this.STEPS[l]; const ic = el('span', 'medic'); ic.textContent = this.ICON[c]; ic.style.fontSize = '26px';
+      body.appendChild(item({ title: this.NAMES[c] + ' · ' + c[0].toUpperCase() + c.slice(1), sub: 'Level ' + l + ' · ' + this.perk(l) + (nx != null ? ' · ' + x + ' / ' + nx + ' XP to level ' + (l + 1) : ' · max level'), left: ic, prog: nx != null ? x / nx : null, tag: 'Lv ' + l, ok: l >= 5 })); }); },
+};
 
 /* ======================= MEDALS (achievements wall) ======================= */
 const MEDAL = { seen: '',
