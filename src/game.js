@@ -490,6 +490,15 @@ function skinMat(id) {
   if (S.emis) { m.emissive = new THREE.Color(S.glow || 0xff6a1a); m.emissiveMap = mk(true); m.emissiveIntensity = 1.5; }
   return (skinCache[id] = m);
 }
+// Camo on 3D models: the models have no texture coordinates, so the paint pattern is projected from above and the sides
+// in the ship's own space. The model's own light and dark parts still shade through, so details stay readable.
+function camoMat(skin, om) { const base = skinMat(skin); const m = base.clone(); const c = om && om.color ? om.color : new THREE.Color(0.7, 0.7, 0.7);
+  const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; m.color = new THREE.Color().setScalar(Math.min(1.15, Math.max(0.42, 0.55 + lum * 0.75)));
+  if (om && om.transparent) { m.transparent = true; m.opacity = om.opacity; }
+  m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP=(modelMatrix*vec4(position,1.)).xyz-(modelMatrix*vec4(0.,0.,0.,1.)).xyz;vON=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;varying vec3 vON;').replace('#include <map_fragment>', 'vec3 an=abs(normalize(vON));vec2 cuv=an.y>.55?vOP.xz:(an.x>an.z?vOP.zy:vOP.xy);vec4 texelColor=texture2D(map,cuv*1.6);texelColor=mapTexelToLinear(texelColor);diffuseColor*=texelColor;')
+      .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\nvec4 emissiveColor=texture2D(emissiveMap,cuv*1.6);emissiveColor.rgb=emissiveMapTexelToLinear(emissiveColor).rgb;totalEmissiveRadiance*=emissiveColor.rgb;\n#endif'); };
+  m.customProgramCacheKey = () => 'camo-' + skin; return m; }
 /* ======================= DETAILED 3D SHIP MODELS (Poly Pizza, CC BY; see models/CREDITS.txt) ======================= */
 const MODELS = { on: store.get('fr-models') !== 'classic', lib: {}, ready: false,
   FOR: { battle: 'simple_battleship', monitor: 'simple_battleship', arsenal: 'simple_battleship', command: 'simple_battleship',
@@ -512,15 +521,15 @@ const MODELS = { on: store.get('fr-models') !== 'classic', lib: {}, ready: false
   done() { this.ready = true; if (!this.on) return; try { shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); if (latest) syncShips(latest, false); if (typeof HV !== 'undefined' && HV.subj && !$('#hangar').classList.contains('hide')) renderHangar(); } catch (e) {} },
   ship(style, len, color, skin) { const src = this.lib[this.FOR[style]]; if (!this.on || !src) return null;
     const g = new THREE.Group(); g.userData.turrets = []; g.userData.model = true; const L = len * 0.94, sub = style === 'sub';
-    const m = src.clone(true); const tint = skin && skin !== 'standard' ? skinMat(skin).color : null;
-    m.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); if (tint && o.material.color) o.material.color.lerp(tint, 0.5); } });
+    const m = src.clone(true); const camo = !!skin;
+    m.traverse((o) => { if (o.isMesh) { const om = Array.isArray(o.material) ? o.material[0] : o.material; o.material = camo ? camoMat(skin, om) : om.clone(); } });
     m.scale.setScalar(L); m.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3());
     const wMax = style === 'patrol' || style === 'tender' ? 0.62 : 0.7; if (sz.z > wMax) m.scale.z *= wMax / sz.z; const hMax = sub ? 0.34 : 0.95; if (sz.y > hMax) m.scale.y *= hMax / sz.y;
     m.position.y = sub ? -0.11 : -0.1; g.add(m); m.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(m); sz = b.getSize(new THREE.Vector3());
     // Player-colour waterline so you can tell fleets apart, plus hidden gun mounts for the firing effects.
     const stripe = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.5 });
-    [-1, 1].forEach((sd) => { const st = new THREE.Mesh(new THREE.BoxGeometry(L * 0.8, 0.035, 0.012), stripe); st.position.set(0, sub ? b.max.y * 0.55 : 0.03, sd * (sz.z / 2 * (sub ? 0.7 : 0.92) + 0.005)); if (sub) st.scale.x = 0.6; g.add(st); });
-    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.01), stripe); flag.position.set(-L * 0.42, b.max.y + 0.06, 0); g.add(flag);
+    // (Side stripes removed: they floated beside the 3D hulls. The flag carries the player colour.)
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.012), stripe); const fy = Math.max(0.3, b.max.y * 0.6); flag.position.set(-L * 0.4 + 0.1, fy + 0.1, 0); g.add(flag); const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, fy + 0.14, 5), new THREE.MeshStandardMaterial({ color: 0x2b2b2b })); pole.position.set(-L * 0.4, (fy + 0.14) / 2, 0); g.add(pole);
     if (!sub && style !== 'patrol' && style !== 'tender') { const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.16, 6), UPM.dark || new THREE.MeshStandardMaterial({ color: 0x222222 })); mast.position.set(-L * 0.04, b.max.y + 0.06, 0); g.add(mast); const rb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.24), new THREE.MeshStandardMaterial({ color: 0x2a2d30, metalness: 0.5, roughness: 0.5 })); rb.position.set(-L * 0.04, b.max.y + 0.15, 0); g.add(rb); g.userData.spin = [rb]; }
     g.userData.L = L; g.userData.deckY = Math.max(0.12, b.max.y * (sub ? 0.7 : 0.38)); [0.28, -0.22].forEach((x) => { const t = new THREE.Group(); t.position.set(x * L, b.max.y * 0.55, 0); g.add(t); g.userData.turrets.push(t); });
     return g; },
