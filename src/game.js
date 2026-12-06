@@ -366,7 +366,7 @@ const WX_LIST = ['dusk', 'day', 'night', 'storm'];
 const WXP = {
   dusk: { hor: '#d9825a', mid: '#3b3f78', top: '#0a1735', sun: [-0.55, 0.16, -0.82], fog: 0x6a4a5a, near: 38, far: 95, sc: 0xffc89a, si: 1.35, hi: 0.75, hs: 0x9bb8ff, rim: 0.45, sk: 1, star: 0.8, amp: 1, spec: 1, cl: [0.05, 0.4, 0.6], co: 0.55, exp: 1 },
   day: { hor: '#cfe3f2', mid: '#7fb2de', top: '#2f6fb8', sun: [-0.35, 0.62, -0.7], fog: 0xa9c8e0, near: 50, far: 130, sc: 0xfff2dc, si: 1.7, hi: 1.0, hs: 0xd6ecff, rim: 0.35, sk: 0.55, star: 0, amp: 0.9, spec: 0.12, cl: [0.58, 0.1, 0.95], co: 0.8, exp: 1 },
-  night: { hor: '#1b2742', mid: '#0b1430', top: '#02050f', sun: [0.45, 0.42, -0.78], fog: 0x0b1324, near: 30, far: 85, sc: 0xa8c0ff, si: 0.6, hi: 0.38, hs: 0x6f8fd8, rim: 0.3, sk: 0.25, star: 1.3, amp: 0.85, spec: 0.5, cl: [0.62, 0.25, 0.25], co: 0.35, exp: 1 },
+  night: { hor: '#141e36', mid: '#08102a', top: '#02040c', sun: [0.45, 0.42, -0.78], fog: 0x080f1e, near: 26, far: 80, sc: 0x9fb6ff, si: 0.42, hi: 0.27, hs: 0x6f8fd8, rim: 0.3, sk: 0.25, star: 1.3, amp: 0.85, spec: 0.5, cl: [0.62, 0.25, 0.25], co: 0.35, exp: 1 },
   storm: { hor: '#55606b', mid: '#333c47', top: '#161b23', sun: [-0.2, 0.7, -0.6], fog: 0x3f4852, near: 22, far: 70, sc: 0xcbd6e2, si: 0.7, hi: 0.62, hs: 0xa8b8c8, rim: 0.25, sk: 0, star: 0, amp: 1.9, spec: 0.0, cl: [0.6, 0.05, 0.3], co: 0.85, exp: 1 },
 };
 const WX = { cur: null, rain: null, nextBolt: 0,
@@ -673,6 +673,31 @@ const flashLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffa05
 let flashI = 0, shake = 0;
 function flash(pos, power) { const l = flashLights[flashI++ % 3]; l.position.copy(pos).setY(1.2); l.intensity = power; l.userData.decay = power; }
 
+/* ---------- Night battles: star shells that drift down on parachutes, and searchlights sweeping from your ships ---------- */
+const NIGHT = { flares: [], beams: [], last: 0,
+  on() { return WX.cur === 'night'; },
+  mat: new THREE.MeshBasicMaterial({ color: 0xfff4d0 }),
+  flare(pos) { if (!this.on() || !pos) return; const now = performance.now(); if (now - this.last < 700) return; this.last = now;
+    let f = this.flares.find((q) => q.t >= q.dur); if (!f) { if (this.flares.length >= 3) f = this.flares.reduce((a, b) => (a.t > b.t ? a : b)); else {
+      const g = new THREE.Group(); const core = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), this.mat); g.add(core);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffe8b0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.setScalar(2.4); g.add(halo);
+      const chute = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: 1 })); chute.position.y = 0.55; g.add(chute);
+      const L = new THREE.PointLight(0xffe7b8, 0, 13, 1.6); g.add(L); scene.add(g); f = { g, L, halo, t: 99, dur: 7 }; this.flares.push(f); } }
+    f.t = 0; f.x0 = pos.x + rand(-0.6, 0.6); f.z0 = pos.z + rand(-0.6, 0.6); f.g.visible = true; SFX.at(pos).tone && SFX.ctx && SFX.at(pos).tone(SFX.ctx.currentTime, 'sine', 900, 300, 0.25, 0.005, 0.06, 0.25, 0.3); },
+  tick(dt, T) { for (const f of this.flares) { if (f.t >= f.dur) { f.g.visible = false; f.L.intensity = 0; continue; } f.t += dt; const k = f.t / f.dur;
+      f.g.position.set(f.x0 + Math.sin(T * 0.9 + f.x0) * 0.35, 4.6 - k * 3.6, f.z0 + Math.cos(T * 0.7) * 0.25); const fl = 0.85 + Math.random() * 0.3;
+      f.L.intensity = (k < 0.06 ? k / 0.06 : k > 0.85 ? (1 - k) / 0.15 : 1) * 3.2 * fl; f.halo.material.opacity = Math.min(1, f.L.intensity / 3); }
+    const on = this.on() && mode !== 'home'; this.syncBeams(on); if (on) this.beams.forEach((b, i) => { b.rotation.y = b.userData.base + Math.sin(T * 0.35 + i * 1.7) * 0.9; }); },
+  // Searchlight cones on your own ships only, so they never give away hidden enemies.
+  syncBeams(on) { const mine = on ? [...shipMeshes.entries()].filter(([k, g]) => k.startsWith(me + '-') && !g.userData.sunk).map(([, g]) => g) : [];
+    const key = mine.map((g) => g.uuid).join(); if (key === this.bkey) return; this.bkey = key; this.beams.forEach((b) => b.parent && b.parent.remove(b)); this.beams = [];
+    mine.slice(0, 3).forEach((g, i) => { const piv = new THREE.Group(); piv.position.set(0, 0.45, 0); piv.userData.base = i * 2.1;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.5, 5, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xcfe2ff, transparent: true, opacity: 0.05, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      cone.rotation.z = Math.PI / 2 + 0.18; cone.position.set(2.5, -0.45, 0); piv.add(cone); if (i === 0) { const sl = new THREE.SpotLight(0xdbe8ff, 2.2, 12, 0.22, 0.6, 1.2); sl.position.set(0, 0, 0); sl.target.position.set(5, -1.4, 0); piv.add(sl); piv.add(sl.target); }
+      g.add(piv); this.beams.push(piv); }); },
+};
+let _glowTex = null; function glowTex() { if (_glowTex) return _glowTex; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,230,170,0.6)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); _glowTex = new THREE.CanvasTexture(c); return _glowTex; }
 const fireballMat = new THREE.MeshBasicMaterial({ color: 0xffb050, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 const debrisMat = new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.9 });
 function fireball(pos, big) {
@@ -905,6 +930,7 @@ function frameBody() {
       { const sk = g.userData.smokes; if (dm > 0.3 && Math.random() < dm * 0.04 && sk && sk.length) { const p = g.localToWorld(sk[Math.floor(Math.random() * sk.length)].clone()); FX.spawn(0, p, V(rand(-.6, .6), rand(.8, 1.6), rand(-.6, .6)), rand(.08, .14), 0.5); } }
       const sm = g.userData.smokes; if (sm && sm.length && Math.random() < 0.18 * sm.length * (1 + dm)) { const p = g.localToWorld(sm[Math.floor(Math.random() * sm.length)].clone()); SMOKE.spawn(2, p, V(rand(-.1, .1), rand(.5, .9), rand(-.1, .1)), 2.2 + dm * 1.5, 0.28 + dm * 0.25); if (Math.random() < 0.3) FX.spawn(0, p.clone(), V(rand(-.1, .1), rand(.3, .6), rand(-.1, .1)), rand(.2, .35), 0.3); } if (g.userData.foam) g.userData.foam.material.opacity = 0.5 + Math.sin(T * 2 + b.x) * 0.15; } });
   markers.children.forEach((g) => { const u = g.userData; g.position.y = waveH(u.x, u.z, T) * (u.r === 'm' ? 1 : 0.4); });
+  try { NIGHT.tick(dt, T); } catch (e) {}
   contactG.children.forEach((g, i) => { const k = (T * 0.8 + i * 0.3) % 1; g.children[0].scale.setScalar(0.6 + k * 1.2); g.children[1].scale.setScalar(0.5 + ((k + 0.5) % 1) * 1.4); g.children[2].position.y = 0.35 + Math.sin(T * 3 + i) * 0.06; }); CONTM.opacity = 0.55 + Math.sin(T * 4) * 0.25;
   emitAcc += dt; if (emitAcc > 0.06) { emitAcc = 0; burning.forEach((b) => { const sunk = b.sunk;
     if (!sunk) { FX.spawn(0, V(b.x + rand(-.18, .18), 0.25, b.z + rand(-.18, .18)), V(rand(-.25, .25), rand(.7, 1.4), rand(-.25, .25)), rand(.5, .9), rand(.4, .7)); FX.spawn(0, V(b.x, 0.2, b.z), V(0, rand(.3, .6), 0), .4, .8); }
@@ -1189,6 +1215,7 @@ async function playEvents(evs, G, prev) {
   const nm = (p) => G.players[p].name;
   for (let ei = 0; ei < evs.length; ei++) {
     const ev = evs[ei]; SFX.at(ev.x != null && ev.x >= 0 ? cell(ev.x, ev.y) : null);
+    if (ev.t !== 'skip' && ev.x != null && ['shell', 'air', 'cluster', 'thunder', 'depth', 'torpedo', 'incendiary', 'sortie'].includes(ev.t)) NIGHT.flare(cell(ev.x, ev.y));
     if (ev.t === 'shell') { if (ev.retal) toast(nm(ev.by) + "'s destroyer fires back", FR.COLORS[ev.by], 1500); const to = cell(ev.x, ev.y); to.y = 0.15;
       const vis = shipMeshes.has(ev.by + '-0') || shipMeshes.has(ev.by + '-1') || shipMeshes.has(ev.by + '-2') || shipMeshes.has(ev.by + '-3');
       const from = vis ? await fireFrom(prev, ev.by, to) : launchPoint(prev, ev.by); const d = from.distanceTo(to);
