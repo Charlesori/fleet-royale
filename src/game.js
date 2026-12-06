@@ -2169,6 +2169,9 @@ const FRIENDS = {
   render() {
     $('#myCode').textContent = PROF.p.tag || '------'; const box = $('#frList'); box.textContent = '';
     const fs = PROF.p.friends.slice().sort((a, b) => (this.online(this.live[b.id]) ? 1 : 0) - (this.online(this.live[a.id]) ? 1 : 0));
+    const inLobby = mode === 'online' && NET.doc && NET.doc.status === 'lobby';
+    if (inLobby) { box.appendChild(el('p', 'note', 'Tap Invite next to a friend. Offline friends get the invite when they open the game. Or share your game code ' + NET.code + ' in WhatsApp.'));
+      const sh = el('button', 'btn pri', 'Share game code ' + NET.code); sh.onclick = () => shareCode(); box.appendChild(sh); }
     if (!fs.length) box.appendChild(el('p', 'note', 'No friends yet. Swap friend codes, or add captains you have battled below.'));
     fs.forEach((f) => { const d = this.live[f.id], on = this.online(d), w = (d && d.where) || {};
       const status = !on ? 'Offline · last seen ' + this.ago(d && d.seen) : w.st === 'lobby' ? 'In a lobby, ready to join' : w.st === 'battle' ? 'In an online battle' : w.st === 'bots' ? 'Battling bots' : 'Online in port';
@@ -2177,7 +2180,7 @@ const FRIENDS = {
       const acts = el('div', 'acts');
       if (on && w.st === 'battle' && w.code && mode === 'home') { const b = el('button', 'buy', 'Watch'); b.onclick = () => WATCH.start(w.code, f.name); acts.appendChild(b); }
       if (on && w.st === 'lobby' && w.code && mode !== 'online') { const b = el('button', 'buy', 'Join'); b.onclick = () => { $('#friends').classList.add('hide'); NET.join(w.code); }; acts.appendChild(b); }
-      if (on && mode === 'online' && NET.doc && NET.doc.status === 'lobby') { const b = el('button', 'buy', 'Invite'); b.onclick = () => this.invite(f); acts.appendChild(b); }
+      if (mode === 'online' && NET.doc && NET.doc.status === 'lobby') { const b = el('button', 'buy', 'Invite'); b.onclick = () => { this.invite(f); b.disabled = true; b.textContent = 'Sent'; }; acts.appendChild(b); }
       const cd = el('button', null, 'Card'); cd.onclick = () => PCARD.open({ id: f.id, name: f.name, rank: d ? META.rankOf(+d.xp || 0) : 0 }); acts.appendChild(cd);
       const rm = el('button', null, 'Remove'); rm.onclick = () => this.remove(f.id); acts.appendChild(rm);
       it.querySelector('.tx').appendChild(acts); box.appendChild(it); });
@@ -2198,6 +2201,11 @@ const FRIENDS = {
 };
 $('#btnInvFr').addEventListener('click', () => { show('friends'); FRIENDS.render(); });
 $('#btnFriends').addEventListener('click', () => { audioOn(); show('friends'); FRIENDS.render(); CLAN.render(); });
+async function shareCode() { const code = NET.code, txt = 'Join my Fleet Royale battle! Open the game, tap Join with code and enter ' + code;
+  try { const Sh = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Share; if (Sh) { await Sh.share({ title: 'Fleet Royale battle', text: txt, dialogTitle: 'Invite your crew' }); return; } } catch (e) {}
+  try { if (navigator.share) { await navigator.share({ title: 'Fleet Royale battle', text: txt }); return; } } catch (e) { return; }
+  try { await navigator.clipboard.writeText(txt); toast('Invite copied. Paste it in WhatsApp', '#45e08a'); } catch (e) { toast('Game code: ' + code, '#ffc53d', 4000); } }
+$('#btnInvFr').addEventListener('click', () => { audioOn(); SFX.click(); if (!(mode === 'online' && NET.code)) return; show('friends'); FRIENDS.render(); CLAN.render(); });
 $('#btnFrClose').addEventListener('click', () => { show(mode === 'online' && NET.doc && NET.doc.status === 'lobby' ? 'lobby' : 'home'); });
 $('#btnFrAdd').addEventListener('click', () => FRIENDS.add($('#frCode').value));
 $('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS.add($('#frCode').value); });
