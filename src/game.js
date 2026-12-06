@@ -2420,9 +2420,9 @@ const BOSS = { g: null, ph: 0,
   hp(G) { const P = G.players[G.boss]; let t = 0, h = 0; P.fleet.forEach((sh) => sh.cells.forEach(([x, y]) => { t++; const r = G.shots[FR.key(x, y)]; if (r && r.r === 'h') h++; })); return t ? 1 - h / t : 0; },
   // A giant decorative dreadnought looming behind the boss's waters. It never reveals the real fleet.
   build(G) { if (this.g || !G || G.boss == null) return; const src = MODELS.lib.simple_battleship; const g = new THREE.Group();
-    if (src) { const m = src.clone(true); m.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color && o.material.color.lerp(new THREE.Color(0x3a1010), 0.6); } }); m.scale.setScalar(13); m.position.y = -0.6; g.add(m); }
+    if (src) { const m = src.clone(true); m.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color && o.material.color.lerp(new THREE.Color(0x3a1010), 0.6); } }); m.scale.setScalar(10); m.position.y = -0.45; g.add(m); }
     else { const b = buildShip('battleship', 4, 0xff3030, 'leviathan', 'arsenal'); b.scale.setScalar(3.2); g.add(b); }
-    const c = zoneCenter(G.boss); const out = c.clone().setY(0).normalize(); g.position.set(c.x + out.x * (B + 7), 0, c.z + out.z * (B + 7)); g.rotation.y = Math.atan2(-out.z, out.x) + Math.PI / 2; g.userData.base = { x: g.position.x, z: g.position.z }; g.userData.L = 13; g.userData.boss = true;
+    const c = zoneCenter(G.boss); const out = c.clone().setY(0).normalize(); g.position.set(c.x + out.x * (B * 0.5 + 6), 0, c.z + out.z * (B * 0.5 + 6)); g.rotation.y = Math.atan2(-out.z, out.x) + Math.PI / 2; g.userData.base = { x: g.position.x, z: g.position.z }; g.userData.L = 10; g.userData.boss = true;
     shipGroup.add(g); this.g = g; this.ph = G.bossPh | 0; $('#bossBar').classList.remove('hide'); },
   clear() { if (this.g) { shipGroup.remove(this.g); this.g = null; } $('#bossBar').classList.add('hide'); },
   fire() { if (!this.g) return; const p = this.g.localToWorld(V(rand(-3, 3), 3, 0)); flash(p, 6); explodeMuzzle(p); SFX.at(p).cannon(true); shake = Math.max(shake, 0.2); },
