@@ -29,3 +29,19 @@ https://bigsoundbank.com/UPLOAD/mp3/0150.mp3
 https://bigsoundbank.com/UPLOAD/mp3/0987.mp3
 https://bigsoundbank.com/UPLOAD/mp3/3004.mp3
 https://bigsoundbank.com/UPLOAD/mp3/0589.mp3
+# Round 2 (beta-44): alarms, horns, ambience, morse, sonar (BigSoundBank CC0) and OpenGameArt CC0
+https://bigsoundbank.com/UPLOAD/mp3/3411.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0886.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0267.mp3
+https://bigsoundbank.com/UPLOAD/mp3/2573.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1049.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1806.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1401.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0154.mp3
+https://bigsoundbank.com/UPLOAD/mp3/1416.mp3
+https://bigsoundbank.com/UPLOAD/mp3/0696.mp3
+https://bigsoundbank.com/UPLOAD/mp3/3507.mp3
+https://opengameart.org/sites/default/files/siren_0.mp3
+https://opengameart.org/sites/default/files/alarm_0.ogg
+https://opengameart.org/sites/default/files/sonar_ping_0.mp3
+https://opengameart.org/sites/default/files/qubodup-NavalBattleSoundSet-cc0_0.7z
