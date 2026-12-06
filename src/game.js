@@ -2090,7 +2090,7 @@ $('#btnView').addEventListener('click', () => { show(null); viewAll(); });
 $('#btnAgain').addEventListener('click', () => { if (latest && latest.puzzle) { PUZ.start(); return; } if (latest && latest.hot) { HOT.open(); return; } if (mode === 'local' && latest && latest.camp != null) { const c = latest.camp, nx = latest.winner === me && c + 1 < CAMP.length && c + 1 <= campDone() ? c + 1 : c; startLocal({ camp: nx }); } else if (mode === 'local') startLocal(); else if (mode === 'online') { SFX.click(); if (NET.leads()) NET.rematch(); else { NET.vote(); $('#btnAgain').disabled = true; $('#btnAgain').textContent = 'Waiting for the host…'; } } else leaveGame(); });
 
 const iWon = (G) => G.winner === me || !!(G.teams && G.winTeam != null && G.teams[me] === G.winTeam);
-function finishGame(G) { if (REPLAY.on || WATCH.on) return; CLIP.finish().then((b) => { $('#btnClip').classList.toggle('hide', !b); }); if (G.hot) { HOT.on = false; PROF.p.ach = PROF.p.ach || {}; PROF.p.ach.hot = (PROF.p.ach.hot | 0) + 1; PROF.save(); MEDAL.check(); setTimeout(() => { showOver(G, null); $('#oTitle').textContent = G.players[G.winner].name.toUpperCase() + ' WINS'; $('#oSub').textContent = 'Last fleet afloat. Pass-and-play games do not earn merit or gold.'; }, 1500); return; } if (G.puzzle) { PUZ.finish(G); setTimeout(() => { showOver(G, null); const ok = !G.players[1].alive; $('#oTitle').textContent = ok ? 'PUZZLE SOLVED' : 'OUT OF SHELLS'; $('#oSub').textContent = ok ? 'Solved in ' + G.players[0].shots + ' shells. Compare scores in Hangar > Leaderboard > Puzzle.' : 'Try again tomorrow, or practise now.'; }, 1500); return; } if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
+function finishGame(G) { if (REPLAY.on || WATCH.on) return; if (mode === 'online') FCUP.report(G); CLIP.finish().then((b) => { $('#btnClip').classList.toggle('hide', !b); }); if (G.hot) { HOT.on = false; PROF.p.ach = PROF.p.ach || {}; PROF.p.ach.hot = (PROF.p.ach.hot | 0) + 1; PROF.save(); MEDAL.check(); setTimeout(() => { showOver(G, null); $('#oTitle').textContent = G.players[G.winner].name.toUpperCase() + ' WINS'; $('#oSub').textContent = 'Last fleet afloat. Pass-and-play games do not earn merit or gold.'; }, 1500); return; } if (G.puzzle) { PUZ.finish(G); setTimeout(() => { showOver(G, null); const ok = !G.players[1].alive; $('#oTitle').textContent = ok ? 'PUZZLE SOLVED' : 'OUT OF SHELLS'; $('#oSub').textContent = ok ? 'Solved in ' + G.players[0].shots + ' shells. Compare scores in Hangar > Leaderboard > Puzzle.' : 'Try again tomorrow, or practise now.'; }, 1500); return; } if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
     if (first) p.camp = G.camp + 1; p.gold = (p.gold | 0) + (first ? m.gold : Math.round(m.gold / 4));
     if (first && m.skin && !p.unlocked.skins.includes(m.skin)) { p.unlocked.skins.push(m.skin); setTimeout(() => toast(m.boss ? 'The Leviathan is sunk! Leviathan slayer camo unlocked' : 'Campaign complete! Admiralty ensign camo unlocked', '#ffc53d', 5000), 3500); }
     PROF.save(); setTimeout(() => toast('Mission cleared: +' + (first ? m.gold : Math.round(m.gold / 4)) + ' gold', '#ffc53d', 3500), 1500); } if (TUT.active) setTimeout(() => TUT.on('end'), 2500);
@@ -2285,6 +2285,48 @@ const PRES = {
     this.lw = w; this.last = Date.now(); BK.db.doc('profiles/' + BK.uid).update({ seen: Date.now(), where: JSON.parse(w), name: PROF.p.name || 'Captain', tag: PROF.p.tag || '' }).catch(() => {}); },
 };
 setInterval(() => PRES.ping(true), 60000);
+/* ======================= FAMILY CUP: a knockout bracket for you and your friends ======================= */
+const FCUP = { code: store.get('fr-cup') || '', d: null, unsub: null, pick: new Set(),
+  ref(c) { return BK.db.collection('games').doc('CUP-' + c); },
+  rnd5() { return Array.from({ length: 5 }, () => CODECH[Math.floor(Math.random() * CODECH.length)]).join(''); },
+  pair(ids) { return ids.reduce((a, id, i) => (i % 2 ? (a[a.length - 1].b = id, a) : [...a, { a: id, b: null, w: null, g: this.rnd5() }]), []); },
+  async create() { const ids = [BK.uid, ...this.pick]; if (ids.length !== 4 && ids.length !== 8) { toast('Pick 3 or 7 friends for a 4 or 8 captain cup', '#ffd23f', 3000); return; }
+    const names = {}; names[BK.uid] = myName(); PROF.p.friends.forEach((f) => { if (this.pick.has(f.id)) names[f.id] = f.name; });
+    const sh = ids.slice().sort(() => Math.random() - 0.5); const code = this.rnd5();
+    try { await this.ref(code).set(NEST.enc({ type: 'cup', status: 'cup', code, host: BK.uid, names, size: ids.length, rounds: [this.pair(sh)], champ: null, created: Date.now() })); this.follow(code); this.pick.clear();
+      toast('Family Cup ' + code + ' created. Send the code to your friends: Friends > Family Cup > Open cup', '#45e08a', 5000); try { navigator.clipboard.writeText('Join my Fleet Royale Family Cup! Open Friends > Family Cup and enter code ' + code); } catch (e) {} } catch (e) { toast('Could not create the cup. Check your connection', '#ff6b6b'); } },
+  follow(code) { code = String(code || '').toUpperCase().trim(); if (code.length !== 5) { toast('Cup codes have 5 letters'); return; } if (this.unsub) this.unsub(); this.code = code; store.set('fr-cup', code);
+    this.unsub = this.ref(code).onSnapshot((s) => { this.d = s.exists ? s.data() : null; if (!this.d) { toast('No cup with that code'); this.leave(); return; } this.render(); this.award(); }, () => {}); },
+  leave() { if (this.unsub) this.unsub(); this.unsub = null; this.code = ''; this.d = null; store.set('fr-cup', ''); this.render(); },
+  nm(id) { return (this.d && this.d.names && this.d.names[id]) || 'Captain'; },
+  // Play a match: whoever arrives first hosts the private 1 v 1 game with the match's own code, the other joins it.
+  async play(r, i) { const m = this.d.rounds[r][i]; if (!m || m.w || !m.b) return; const ref = NET.ref(m.g); let mine = false;
+    try { await BK.db.runTransaction(async (t) => { const s = await t.get(ref); if (s.exists) return; mine = true;
+        t.set(ref, NEST.enc({ code: m.g, host: BK.uid, status: 'lobby', roster: [{ id: BK.uid, bot: false, ...PROF.seatInfo(), name: myName() }], G: null, created: Date.now(), qm: false, q: 8, n: 4, pu: 3, cup: { code: this.code, r, i } })); });
+      if (mine) { NET.code = m.g; NET.isHost = true; await NET.seats(m.g).doc(BK.uid).set(NET.seat()); NET.enter(); toast('Waiting for ' + this.nm(m.a === BK.uid ? m.b : m.a) + ' to join the match', '#ffc53d', 3500); }
+      else NET.join(m.g); } catch (e) { toast('Could not open the match. Check your connection', '#ff6b6b'); } },
+  // Called when an online battle ends. The winner is written once; when a round is complete the next round is drawn.
+  async report(G) { const c = NET.doc && NET.doc.cup; if (!c || G.winner == null) return; const wid = (G.players[G.winner] || {}).id; if (!wid) return;
+    try { await BK.db.runTransaction(async (t) => { const ref = this.ref(c.code), s = await t.get(ref); if (!s.exists) return; const d = s.data(); const m = d.rounds[c.r] && d.rounds[c.r][c.i]; if (!m || m.w) return; m.w = wid;
+        const R = d.rounds[c.r]; if (R.every((x) => x.w)) { if (R.length === 1) { d.champ = R[0].w; d.status = 'cupdone'; } else d.rounds.push(this.pair(R.map((x) => x.w))); }
+        t.update(ref, NEST.enc({ rounds: d.rounds, champ: d.champ || null, status: d.status })); }); } catch (e) {} },
+  award() { const d = this.d; if (!d || !d.champ || d.champ !== BK.uid) return; const got = (PROF.p.cups = PROF.p.cups || []); if (got.includes(d.code)) return;
+    got.push(d.code); PROF.p.gold = (PROF.p.gold | 0) + 1000; PROF.save(); toast('🏆 You won the Family Cup! +1000 gold and a trophy', '#ffc53d', 5000); SFX.win(); },
+  render() { const box = $('#cupBox'); if (!box) return; box.textContent = ''; const d = this.d;
+    if (!d) { box.appendChild(el('p', 'note', 'Run a knockout cup for your family and friends: 4 or 8 captains, one-on-one battles, winners go through. The champion earns a trophy and 1000 gold.'));
+      const fs = PROF.p.friends || []; if (fs.length < 3) box.appendChild(el('p', 'note', 'Add at least 3 friends to start a cup.'));
+      else { fs.forEach((f) => { const r = el('label', 'cuppick'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = this.pick.has(f.id); cb.onchange = () => { cb.checked ? this.pick.add(f.id) : this.pick.delete(f.id); go.textContent = 'Create cup (' + (this.pick.size + 1) + ' captains)'; }; r.appendChild(cb); r.appendChild(el('span', null, f.name)); box.appendChild(r); });
+        const go = el('button', 'btn pri', 'Create cup (' + (this.pick.size + 1) + ' captains)'); go.onclick = () => this.create(); box.appendChild(go); }
+      const row = el('div', 'row'); const inp = el('input'); inp.maxLength = 5; inp.placeholder = 'Cup code'; inp.style.textTransform = 'uppercase'; const jb = el('button', 'btn', 'Open cup'); jb.onclick = () => this.follow(inp.value); row.appendChild(inp); row.appendChild(jb); box.appendChild(row); return; }
+    box.appendChild(el('p', 'note', 'Family Cup ' + d.code + (d.champ ? ' · Champion: 🏆 ' + this.nm(d.champ) : ' · Round ' + d.rounds.length + ' of ' + Math.log2(d.size))));
+    const names = ['Final', 'Semi-finals', 'Quarter-finals']; d.rounds.forEach((R, r) => { const left = Math.log2(d.size) - r - 1; box.appendChild(el('h4', 'cupr', names[left] || 'Round ' + (r + 1)));
+      R.forEach((m, i) => { const it = el('div', 'cupm'); const side = (id) => { const sp = el('span', m.w ? (m.w === id ? 'cw' : 'cl') : null, this.nm(id) + (id === BK.uid ? ' (you)' : '')); return sp; };
+        it.appendChild(side(m.a)); it.appendChild(el('i', null, 'vs')); it.appendChild(side(m.b));
+        if (!m.w && (m.a === BK.uid || m.b === BK.uid)) { const b = el('button', 'buy', 'Play match'); b.onclick = () => this.play(r, i); it.appendChild(b); } box.appendChild(it); }); });
+    const lv = el('button', 'btn', d.champ ? 'Close cup' : 'Leave cup view'); lv.onclick = () => this.leave(); box.appendChild(lv); },
+};
+if (FCUP.code) setTimeout(() => { try { if (BK.db) FCUP.follow(FCUP.code); } catch (e) {} }, 4000);
+
 const FRIENDS = {
   subs: new Map(), live: {}, invUnsub: null, dismissed: new Set(JSON.parse(store.get('fr-inv-x') || '[]')),
   online(d) { return d && Date.now() - (d.seen || 0) < 150000; },
@@ -2343,12 +2385,12 @@ const FRIENDS = {
   dismiss() { if (!this.cur) return; this.dismissed.add(this.cur.id); store.set('fr-inv-x', JSON.stringify([...this.dismissed].slice(-50))); $('#invite').classList.add('hide'); },
 };
 $('#btnInvFr').addEventListener('click', () => { show('friends'); FRIENDS.render(); });
-$('#btnFriends').addEventListener('click', () => { audioOn(); show('friends'); FRIENDS.render(); CLAN.render(); });
+$('#btnFriends').addEventListener('click', () => { audioOn(); show('friends'); FRIENDS.render(); CLAN.render(); FCUP.render(); });
 async function shareCode() { const code = NET.code, txt = 'Join my Fleet Royale battle! Open the game, tap Join with code and enter ' + code;
   try { const Sh = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Share; if (Sh) { await Sh.share({ title: 'Fleet Royale battle', text: txt, dialogTitle: 'Invite your crew' }); return; } } catch (e) {}
   try { if (navigator.share) { await navigator.share({ title: 'Fleet Royale battle', text: txt }); return; } } catch (e) { return; }
   try { await navigator.clipboard.writeText(txt); toast('Invite copied. Paste it in WhatsApp', '#45e08a'); } catch (e) { toast('Game code: ' + code, '#ffc53d', 4000); } }
-$('#btnInvFr').addEventListener('click', () => { audioOn(); SFX.click(); if (!(mode === 'online' && NET.code)) return; show('friends'); FRIENDS.render(); CLAN.render(); });
+$('#btnInvFr').addEventListener('click', () => { audioOn(); SFX.click(); if (!(mode === 'online' && NET.code)) return; show('friends'); FRIENDS.render(); CLAN.render(); FCUP.render(); });
 $('#btnFrClose').addEventListener('click', () => { show(mode === 'online' && NET.doc && NET.doc.status === 'lobby' ? 'lobby' : 'home'); });
 $('#btnFrAdd').addEventListener('click', () => FRIENDS.add($('#frCode').value));
 $('#frCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') FRIENDS.add($('#frCode').value); });
@@ -2502,7 +2544,7 @@ const PCARD = {
       if (this.cur !== o) return;
       if (d) { const st = d.stats || {}; $('#pcRank').textContent = META.RANKS[META.rankOf(+d.xp || 0)].n + ' · ' + (+d.xp || 0) + ' merit'; $('#pcIns').innerHTML = META.insignia(META.rankOf(+d.xp || 0), 40);
         g.appendChild(this.stat(st.games | 0, 'battles')); g.appendChild(this.stat(st.wins | 0, 'victories')); g.appendChild(this.stat(st.games ? Math.round(100 * (st.wins | 0) / st.games) + '%' : '–', 'win rate'));
-        g.appendChild(this.stat(st.sinks | 0, 'ships sunk')); g.appendChild(this.stat(st.shots ? Math.round(100 * (st.hits | 0) / st.shots) + '%' : '–', 'accuracy')); g.appendChild(this.stat(st.bestStreak | 0, 'best streak')); { const md = el('div', 'pcmed'); md.innerHTML = MEDAL.svg((d.medals || []).length > 0); md.appendChild(el('b', null, String((d.medals || []).length))); md.appendChild(el('small', null, 'medals')); g.appendChild(md); }
+        g.appendChild(this.stat(st.sinks | 0, 'ships sunk')); g.appendChild(this.stat(st.shots ? Math.round(100 * (st.hits | 0) / st.shots) + '%' : '–', 'accuracy')); g.appendChild(this.stat(st.bestStreak | 0, 'best streak')); if ((d.cups || []).length) { const tr = el('div', 'pcmed'); tr.appendChild(el('b', null, '🏆 ' + d.cups.length)); tr.appendChild(el('small', null, 'cup wins')); g.appendChild(tr); } { const md = el('div', 'pcmed'); md.innerHTML = MEDAL.svg((d.medals || []).length > 0); md.appendChild(el('b', null, String((d.medals || []).length))); md.appendChild(el('small', null, 'medals')); g.appendChild(md); }
         $('#pcLine').textContent = (d.title ? '« ' + d.title + ' » ' : '') + (d.clan && d.clan.name ? 'Clan ' + d.clan.name + ' [' + d.clan.tag + '] · ' : '') + 'Flagship: ' + this.flagship(d) + (d.tag ? ' · Friend code ' + d.tag : ''); }
       else $('#pcLine').textContent = 'Service record not available offline.';
     }
@@ -2663,5 +2705,5 @@ renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); SEASON.claim(); setInterval(() => CUP.note(), 600000); })();
 if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
-window.__fr = { startLocal: (t) => startLocal(t), receive: (G) => receive(G), KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__fr = { FCUP, startLocal: (t) => startLocal(t), receive: (G) => receive(G), KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }

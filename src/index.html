@@ -265,6 +265,8 @@ details ul{padding-left:18px;margin:8px 0}
     <div class="row"><input id="frCode" maxlength="6" placeholder="Friend's code" style="text-transform:uppercase"><button class="btn pri" id="btnFrAdd" style="flex:.5;height:48px">Add</button></div>
     <p class="err" id="frErr"></p>
     <div id="frList" class="ilist"></div>
+    <h3 class="slothead">Family Cup</h3>
+    <div id="cupBox" class="ilist"></div>
     <h3 class="slothead">Clan</h3>
     <div id="clanBox" class="ilist"></div>
     <h3 class="slothead">Recent captains</h3>
@@ -435,6 +437,7 @@ input,select{border-radius:6px;background:#161913;border:1px solid #474a3e}
 .credits{margin-top:6px}.credits summary{cursor:pointer;color:#c9b98a;font-weight:700;padding:8px 0}
 body::before,body::after{content:'';position:fixed;left:0;right:0;height:0;background:#000;z-index:1;transition:height .5s;pointer-events:none}body::before{top:0}body::after{bottom:0}body.cine::before,body.cine::after{height:7vh}
 #bossBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(202px + env(safe-area-inset-top));width:min(86vw,420px);z-index:5;text-align:center;pointer-events:none}#bossBar.hide{display:none}#bossBar b{display:block;font:400 15px/1.2 'Black Ops One',sans-serif;color:#ff6a4a;letter-spacing:2px;text-shadow:0 2px 6px #000}#bossBar span{display:block;height:10px;border-radius:5px;background:#2a1a16;border:1px solid #6a2a20;overflow:hidden;margin-top:4px}#bossBar i{display:block;height:100%;width:100%;background:#e0b04a;transition:width .6s}
+.cuppick{display:flex;gap:10px;align-items:center;padding:8px 4px;font-weight:600}.cuppick input{width:22px;height:22px}.cupr{margin:12px 0 4px;color:#c9b98a;font-family:'Black Ops One',sans-serif;font-weight:400;letter-spacing:1px}.cupm{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid #3d3a2c;border-radius:10px;background:#1f1e17;flex-wrap:wrap}.cupm span{flex:1;font-weight:700}.cupm i{color:#8a8470;font-style:normal}.cupm .cw{color:#45e08a}.cupm .cl{color:#7a7466;text-decoration:line-through}
 #hotCurtain{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#2a2e26,#0b0c09);text-align:center;padding:24px}#hotCurtain.hide{display:none}#hotCurtain b{display:block;font:400 clamp(26px,8vw,40px)/1.1 'Black Ops One',sans-serif;margin-bottom:10px}#hotCurtain p{color:#aaa287;margin:0 0 22px}#hotCurtain .btn{min-width:220px}
 #clipBox{position:fixed;inset:0;z-index:16;display:grid;place-items:center;background:#000a;padding:16px}#clipBox.hide{display:none}
 #truceBar{position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 250px);display:flex;gap:8px;align-items:center;background:linear-gradient(#1f3346f2,#14202cf2);border:1px solid #8fd3e8;border-radius:6px;padding:8px 10px;white-space:nowrap}#truceBar span{font-size:15px;color:#cfeaf5;padding:0 4px}
