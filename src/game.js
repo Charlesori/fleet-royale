@@ -493,7 +493,7 @@ function skinMat(id) {
 // Camo on 3D models: the models have no texture coordinates, so the paint pattern is projected from above and the sides
 // in the ship's own space. The model's own light and dark parts still shade through, so details stay readable.
 function camoMat(skin, om) { const base = skinMat(skin); const m = base.clone(); const c = om && om.color ? om.color : new THREE.Color(0.7, 0.7, 0.7);
-  const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; m.color = new THREE.Color().setScalar(Math.min(1.15, Math.max(0.42, 0.55 + lum * 0.75)));
+  const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; m.color = new THREE.Color().setScalar(Math.min(1.15, Math.max(0.68, 0.6 + lum * 0.7)));
   if (om && om.transparent) { m.transparent = true; m.opacity = om.opacity; }
   m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP=(modelMatrix*vec4(position,1.)).xyz-(modelMatrix*vec4(0.,0.,0.,1.)).xyz;vON=normalize(mat3(modelMatrix)*normal);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;varying vec3 vON;').replace('#include <map_fragment>', 'vec3 an=abs(normalize(vON));vec2 cuv=an.y>.55?vOP.xz:(an.x>an.z?vOP.zy:vOP.xy);vec4 texelColor=texture2D(map,cuv*1.6);texelColor=mapTexelToLinear(texelColor);diffuseColor*=texelColor;')
@@ -892,15 +892,32 @@ function viewAll() { const port = camera.aspect < 0.8;
   if (LAYOUT === 'duo' && port) { Object.assign(camGoal, { tx: 0, tz: -B / 2, theta: me === 1 ? Math.PI / 2 : -Math.PI / 2, r: fitRadius(B + 1.2) * 1.08, phi: 0.6 }); return; }
   Object.assign(camGoal, { tx: 0, tz: 0, theta: 0, r: fitRadius(2 * B + 1) * (port ? 0.92 : 1), phi: port ? 0.62 : 0.9 }); }
 function viewZone(z) { const c = zoneCenter(z); Object.assign(camGoal, { tx: c.x, tz: c.z, r: fitRadius(B + 1.5) }); }
+// Drag-and-drop ship placement: press on one of your ships and slide it; it follows your finger square by square.
+const DRAG = { on: false, idx: -1, grab: 0, last: null, moved: false,
+  start(e) { const c = pickCell(e.clientX, e.clientY); if (!c) return; const [x, y] = c; const idx = placing.fleet.findIndex((sh) => sh.cells.some(([a, b]) => a === x && b === y)); if (idx < 0) return;
+    this.on = true; this.idx = idx; this.moved = false; const sh = placing.fleet[idx]; this.grab = sh.cells.findIndex(([a, b]) => a === x && b === y); this.last = x + ',' + y;
+    if (placing.sel !== idx) { placing.sel = idx; drawPlacement(); } buzz(12); },
+  move(e) { const c = pickCell(e.clientX, e.clientY); if (!c) return; const k = c[0] + ',' + c[1]; if (k === this.last) return; this.last = k; const sh = placing.fleet[this.idx]; const n = sh.cells.length;
+    const ax = sh.dir === 'h' ? c[0] - this.grab : c[0], ay = sh.dir === 'v' ? c[1] - this.grab : c[1]; const cells = fitCells(ax, ay, n, sh.dir); if (!cells || !FR.canPlace(placing.fleet, me, cells, this.idx, true)) return;
+    placing.fleet = placing.fleet.map((q, i) => (i === this.idx ? { ...q, cells } : q)); this.moved = true; drawPlacement(); SFX.click(); },
+  end() { const m = this.moved; if (m) { SFX.splash(); buzz(20); } this.on = false; this.idx = -1; return m; },
+  cancel() { this.on = false; this.idx = -1; },
+};
+// Nudge a ship so it sits inside your own board instead of refusing it.
+function fitCells(x, y, n, dir) { const [ox, oy] = FR.origin(me), Q = FR.Q; const mx = dir === 'h' ? Q - n : Q - 1, my = dir === 'v' ? Q - n : Q - 1;
+  const cx = Math.min(ox + mx, Math.max(ox, x)), cy = Math.min(oy + my, Math.max(oy, y)); return FR.shipCells(cx, cy, n, dir); }
 const ptrs = new Map(); let pinch0 = 0, r0 = 0, tap = null;
 const cv = renderer.domElement;
 cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 1) tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+  if (ptrs.size === 1 && placing && !placing.locked) { try { DRAG.start(e); } catch (er) {} } else DRAG.cancel();
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); r0 = camGoal.r; tap = null; } });
 cv.addEventListener('pointermove', (e) => { const p = ptrs.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 1 && DRAG.on) { DRAG.move(e); if (tap) tap.moved += Math.abs(dx) + Math.abs(dy); return; }
   if (ptrs.size === 1) { camGoal.theta -= dx * 0.0065; camGoal.phi = Math.min(1.38, Math.max(0.03, camGoal.phi - dy * 0.005)); if (tap) tap.moved += Math.abs(dx) + Math.abs(dy); }
   else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0) camGoal.r = Math.min(48, Math.max(7, r0 * pinch0 / d)); } });
-const up = (e) => { ptrs.delete(e.pointerId); if (tap && ptrs.size === 0 && tap.moved < 10 && performance.now() - tap.t < 500) onTap(e.clientX, e.clientY); if (ptrs.size === 0) tap = null; };
+const up = (e) => { if (DRAG.on) { const moved = DRAG.end(); ptrs.delete(e.pointerId); if (moved) { tap = null; return; } }
+  ptrs.delete(e.pointerId); if (tap && ptrs.size === 0 && tap.moved < 10 && performance.now() - tap.t < 500) onTap(e.clientX, e.clientY); if (ptrs.size === 0) tap = null; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); tap = null; });
 cv.addEventListener('wheel', (e) => { e.preventDefault(); camGoal.r = Math.min(48, Math.max(7, camGoal.r * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(V(0, 1, 0), 0), hitP = new THREE.Vector3();
@@ -1477,8 +1494,8 @@ function startPlacement(players, onReady, q) { setTimeout(() => TUT.on('place'),
   const fake = { status: 'playing', players: players.map((p, i) => ({ ...p, fleet: i === me ? placing.fleet : [], alive: true, energy: 0 })), sunk: [], shots: {}, radar: [], intel: [], round: 1, out: [] };
   shown = null; latest = null; clearMarkers(); radarMarks.clear(); intelGroup.clear(); setZones(null, players); placing.fake = fake; drawPlacement();
   $('#weapons').classList.add('hide'); $('#placebar').classList.remove('hide'); $('#pReady').disabled = false; $('#pReady').textContent = 'READY';
-  $('#bTitle').textContent = 'Deploy your fleet'; $('#bTitle').style.color = FR.COLORS[me]; $('#bSub').textContent = 'Tap a ship, then tap a square to move it';
-  $('#chips').textContent = ''; UI.view = 'mine'; viewZone(me); camGoal.phi = 0.8; MUSIC.setLevel(0);
+  $('#bTitle').textContent = 'Deploy your fleet'; $('#bTitle').style.color = FR.COLORS[me]; $('#bSub').textContent = 'Drag your ships into place. Double-tap one to rotate';
+  $('#chips').textContent = ''; UI.view = 'mine'; viewZone(me); camGoal.phi = 0.32; camGoal.theta = Math.round(camGoal.theta / (Math.PI / 2)) * (Math.PI / 2); MUSIC.setLevel(0);
 }
 function drawPlacement() {
   placing.fake.players[me].fleet = placing.fleet.map((s, j) => ({ ...s, ...FR.shipStats(placing.gear[j]) })); syncShips(placing.fake);
@@ -1488,10 +1505,12 @@ function drawPlacement() {
 function placeTap([x, y]) {
   if (placing.locked) return;
   const idx = placing.fleet.findIndex((s) => s.cells.some(([a, b]) => a === x && b === y));
-  if (idx >= 0) { placing.sel = idx === placing.sel ? -1 : idx; SFX.click(); drawPlacement(); const sp = placing.fake.players[me].fleet[idx]; $('#bSub').textContent = placing.sel >= 0 ? 'Selected: ' + (sp.n || FR.SHIPS[idx].n) + '. Tap a square to move it' : 'Tap a ship, then tap a square to move it'; return; }
+  if (idx >= 0 && idx === placing.sel && performance.now() - (placeTap.t || 0) < 450) { placeTap.t = 0; $('#pRot').click(); return; }
+  if (idx >= 0) { placeTap.t = performance.now(); placing.sel = idx; SFX.click(); drawPlacement(); const sp = placing.fake.players[me].fleet[idx]; $('#bSub').textContent = placing.sel >= 0 ? 'Selected: ' + (sp.n || FR.SHIPS[idx].n) + '. Drag it, tap a square, or double-tap to rotate' : 'Drag a ship to move it'; return; }
   if (placing.sel < 0) { toast('Tap one of your ships first'); return; }
-  const s = placing.fleet[placing.sel]; const cells = FR.shipCells(x, y, s.cells.length, s.dir);
-  if (!FR.canPlace(placing.fleet, me, cells, placing.sel, true)) { toast('It does not fit there. Ships must stay in your zone and not overlap'); return; }
+  const s = placing.fleet[placing.sel]; const n = s.cells.length, half = Math.floor(n / 2); const cells = fitCells(s.dir === 'h' ? x - half : x, s.dir === 'v' ? y - half : y, n, s.dir);
+  if (FR.zoneOf(x, y) !== me) { toast('Place ships on your own board'); return; }
+  if (!FR.canPlace(placing.fleet, me, cells, placing.sel, true)) { toast('Another ship is in the way'); return; }
   placing.fleet = placing.fleet.map((q, i) => (i === placing.sel ? { ...q, cells } : q)); SFX.splash(); drawPlacement();
 }
 $('#pRot').addEventListener('click', () => { if (!placing || placing.locked) return; if (placing.sel < 0) { toast('Tap one of your ships first'); return; }
@@ -2751,5 +2770,5 @@ renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); SEASON.claim(); setInterval(() => CUP.note(), 600000); })();
 if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
-window.__fr = { FCUP, startLocal: (t) => startLocal(t), receive: (G) => receive(G), KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__fr = { scr: (x, y) => { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }, FCUP, startLocal: (t) => startLocal(t), receive: (G) => receive(G), KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
