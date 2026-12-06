@@ -1889,7 +1889,7 @@ const CHAT = {
   reset() { this.list = []; this.seen = new Set(); this.unread = 0; this.primed = false; this.render(); this.badge(); },
   badge() { $('#unread').textContent = this.unread; $('#unread').classList.toggle('hide', !this.unread); },
   visible(m) { return m.to === 'all' || m.to === myId() || m.from === myId(); },
-  add(m, announce) { if (this.seen.has(m.id)) return; this.seen.add(m.id); if (!this.visible(m)) return;
+  add(m, announce) { if (m.kind === 'rtc') { if (!this.seen.has(m.id)) { this.seen.add(m.id); LIVE.sig(m); } return; } if (m.voice && Array.isArray(m.live) && m.live.includes(myId())) return; if (this.seen.has(m.id)) return; this.seen.add(m.id); if (!this.visible(m)) return;
     if (m.from !== myId() && !String(m.from).startsWith('bot')) { if (SAFE.hidden(m.from)) return; if (m.voice && !PC.voice()) return; if (!m.voice && PC.quickOnly() && !QUICK.includes(m.text) && !String(m.text).startsWith(':e:')) m = { ...m, text: '(message hidden by parent controls)', hidden: true }; } this.list.push(m); this.list.sort((a, b) => a.at - b.at); if (this.list.length > 60) this.list.shift();
     if (String(m.text).startsWith(':e:')) { showEmote(m.seat, m.text.slice(3)); this.render(); return; }
     if (announce && m.from !== myId()) { const pv = m.to !== 'all'; if (!this.open) { this.unread++; this.badge(); }
@@ -1917,9 +1917,9 @@ const CHAT = {
       setTimeout(() => { const pr = botP(G.players[seat].name); const line = pr.reply[Math.floor(Math.random() * pr.reply.length)];
         this.add({ id: 'l' + Math.random(), from: 'bot' + seat, name: G.players[seat].name, seat, to: to === 'all' ? 'all' : myId(), text: line, at: Date.now() }, true); }, 1400); }
     $('#chatIn').value = ''; },
-  sendVoice(b64, mime, dur) { const to = $('#chatTo').value || 'all';
+  sendVoice(b64, mime, dur, live) { const to = $('#chatTo').value || 'all';
     const m = { id: 'v' + Math.random(), from: myId(), name: PROF.p.name, seat: me, to, text: '(voice)', voice: b64, mime, dur, at: Date.now() };
-    if (mode === 'online') NET.sendVoice(to, b64, mime, dur);
+    if (mode === 'online') NET.sendVoice(to, b64, mime, dur, live);
     else { this.add(m, false); toast('Radio check: this is how you sound to other captains', '#45e08a', 2500); RADIOFX.enqueue(m, true); } },
 };
 
@@ -1958,6 +1958,38 @@ const RADIOFX = {
     $('#onair').classList.add('hide'); await wait(450);
   },
 };
+/* ======================= LIVE VOICE: walkie-talkie between friends in private games (free, phone to phone) ======================= */
+// Signalling rides on the game's own chat messages (kind 'rtc'), so no new database rules or paid servers are needed.
+// Some mobile networks block direct phone-to-phone audio; then friends simply get the recorded radio clip instead.
+const LIVE = { peers: new Map(), code: null, since: 0, track: null, stream: null, talking: false,
+  ICE: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }],
+  ok() { return !!(window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && PC.voice(); },
+  isFriend(id) { return (PROF.p.friends || []).some((f) => f.id === id); },
+  // Called on every lobby or game update: connect to each friend in this private game, once.
+  sync() { if (mode !== 'online' || !NET.code || !NET.doc || NET.doc.qm || !this.ok()) return; if (this.code !== NET.code) { this.stop(); this.code = NET.code; this.since = Date.now() - 5000; }
+    (NET.roster || []).forEach((p) => { if (p.bot || p.id === BK.uid || !this.isFriend(p.id) || this.peers.has(p.id)) return; if (BK.uid < p.id) this.call(p.id); }); },
+  mk(id) { const pc = new RTCPeerConnection({ iceServers: this.ICE }); const P = { pc, id, up: false, sid: Math.random().toString(36).slice(2, 9), audio: null, sender: null };
+    const tr = pc.addTransceiver('audio', { direction: 'sendrecv' }); P.sender = tr.sender; if (this.track) P.sender.replaceTrack(this.track).catch(() => {});
+    pc.ontrack = (e) => { const a = new Audio(); a.autoplay = true; a.srcObject = e.streams[0] || new MediaStream([e.track]); P.audio = a; a.play().catch(() => {}); };
+    pc.onconnectionstatechange = () => { const st = pc.connectionState; P.up = st === 'connected'; if (st === 'connected') toast('🎙 Live radio linked with ' + this.nm(id), '#45e08a', 2200); if (st === 'failed') { this.drop(id); } };
+    this.peers.set(id, P); return P; },
+  nm(id) { const r = (NET.roster || []).find((p) => p.id === id); return r ? r.name : 'your friend'; },
+  async gather(pc) { if (pc.iceGatheringState === 'complete') return; await new Promise((r) => { const t = setTimeout(r, 3500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }); }); },
+  send(to, t, sid, sdp) { NET.msgs(NET.code).add({ from: BK.uid, to, kind: 'rtc', t, sid, sdp: String(sdp).slice(0, 9000), text: '', at: Date.now() }).catch(() => {}); },
+  async call(id) { const P = this.mk(id); try { await P.pc.setLocalDescription(await P.pc.createOffer()); await this.gather(P.pc); this.send(id, 'offer', P.sid, P.pc.localDescription.sdp); } catch (e) { this.drop(id); } },
+  async sig(m) { if (m.to !== BK.uid || (m.at | 0) < this.since || !this.isFriend(m.from) || !this.ok()) return;
+    try { if (m.t === 'offer') { this.drop(m.from); const P = this.mk(m.from); P.sid = m.sid; await P.pc.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await P.pc.setLocalDescription(await P.pc.createAnswer()); await this.gather(P.pc); this.send(m.from, 'answer', m.sid, P.pc.localDescription.sdp); }
+      else if (m.t === 'answer') { const P = this.peers.get(m.from); if (P && P.sid === m.sid && !P.pc.currentRemoteDescription) await P.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }); } } catch (e) {} },
+  live() { return [...this.peers.values()].filter((P) => P.up).map((P) => P.id); },
+  // Push-to-talk: the microphone track is only switched on while the button is held.
+  async talk(on) { if (on) { try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); this.track = this.stream.getAudioTracks()[0]; } catch (e) { return false; }
+      this.peers.forEach((P) => P.sender && P.sender.replaceTrack(this.track).catch(() => {})); this.talking = true; return true; }
+    // Let go of the button: hand the microphone back completely, so the phone's mic light goes off.
+    this.peers.forEach((P) => P.sender && P.sender.replaceTrack(null).catch(() => {})); if (this.stream) this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; this.track = null; this.talking = false; return true; },
+  drop(id) { const P = this.peers.get(id); if (!P) return; try { P.pc.close(); } catch (e) {} if (P.audio) { P.audio.srcObject = null; } this.peers.delete(id); },
+  stop() { [...this.peers.keys()].forEach((id) => this.drop(id)); if (this.stream) this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; this.track = null; this.code = null; },
+};
+
 const VOICE = {
   rec: null, stream: null, chunks: [], t0: 0, timer: null,
   supported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); },
@@ -1969,19 +2001,22 @@ const VOICE = {
     const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/mp4'].find((x) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x)) || '';
     try { this.rec = new MediaRecorder(this.stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 }); } catch (e) { this.release(); toast('Recording is not supported here'); return; }
     this.chunks = []; this.rec.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data); };
+    if (LIVE.live().length) LIVE.talk(true);
     this.rec.start(); this.t0 = Date.now(); SFX.panV = 0; SFX.tone(SFX.ctx.currentTime, 'square', 1450, 1450, 0, 0.002, 0.06, 0.05, 0); buzz(25);
-    $$('.ptt').forEach((b) => b.classList.add('rec')); $('#onair').textContent = 'Transmitting… release to send'; $('#onair').classList.remove('hide');
+    $$('.ptt').forEach((b) => b.classList.add('rec')); $('#onair').textContent = LIVE.live().length ? '🎙 LIVE to ' + LIVE.live().map((id) => LIVE.nm(id)).join(', ') + (LIVE.live().length < (NET.roster || []).filter((p) => !p.bot).length - 1 ? ' · clip to the others' : '') : 'Transmitting… release to send'; $('#onair').classList.remove('hide');
     this.timer = setTimeout(() => this.stop(), 10000);
   },
   release() { if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; } },
   async stop(cancel) {
     if (!this.rec) return; clearTimeout(this.timer); const rec = this.rec; this.rec = null;
-    $$('.ptt').forEach((b) => b.classList.remove('rec')); $('#onair').classList.add('hide');
+    $$('.ptt').forEach((b) => b.classList.remove('rec')); $('#onair').classList.add('hide'); const liveTo = LIVE.live(); LIVE.talk(false);
+    if (liveTo.length && mode === 'online' && liveTo.length >= (NET.roster || []).filter((p) => !p.bot).length - 1) { await new Promise((r) => { rec.onstop = r; try { rec.stop(); } catch (e) { r(); } }); this.release(); return; }
+    this.liveTo = liveTo;
     await new Promise((r) => { rec.onstop = r; try { rec.stop(); } catch (e) { r(); } }); this.release();
     const dur = (Date.now() - this.t0) / 1000; if (cancel || dur < 0.5) { if (!cancel) toast('Hold the button while you talk'); return; }
     const blob = new Blob(this.chunks, { type: rec.mimeType || 'audio/webm' }); if (blob.size > 600000) { toast('That message was too long'); return; }
     const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(blob); });
-    CHAT.sendVoice(b64, blob.type, Math.min(10, dur));
+    CHAT.sendVoice(b64, blob.type, Math.min(10, dur), this.liveTo); this.liveTo = null;
   },
 };
 function bindPTT(btn) {
@@ -2128,7 +2163,7 @@ function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] :
 }
 $('#btnBots').addEventListener('click', startLocal);
 $('#btnMenu').addEventListener('click', () => leaveGame());
-function leaveGame() { try { BOSS.clear(); } catch (e) {} if (evFx) applyEventFx(null, false); WX.set(WX.pref()); if (mode === 'online') { try { if (NET.code && NET.doc && NET.doc.status !== 'lobby') NET.seats(NET.code).doc(BK.uid).update({ left: true, again: false }).catch(() => {}); } catch (e) {} NET.leave(); } resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
+function leaveGame() { try { BOSS.clear(); LIVE.stop(); } catch (e) {} if (evFx) applyEventFx(null, false); WX.set(WX.pref()); if (mode === 'online') { try { if (NET.code && NET.doc && NET.doc.status !== 'lobby') NET.seats(NET.code).doc(BK.uid).update({ left: true, again: false }).catch(() => {}); } catch (e) {} NET.leave(); } resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
   Object.assign(camGoal, { tx: 0, tz: 0, r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); }
 $('#btnHome').addEventListener('click', leaveGame);
 $('#btnReplay').addEventListener('click', () => REPLAY.start());
@@ -2243,7 +2278,7 @@ const NET = {
       while (r.length < 4) r.push(botPlayer(r.length, names.shift() || 'Bot', 1));
       this.write({ roster: r, status: 'placing', G: null, qm: false, rocks: store.get('fr-reefs') !== 'off' ? FR.genRocks(this.doc.q || 8) : [] }); } },
   onGame(d) {
-    this.doc = d; this.roster = d.roster || []; if (d.host) this.isHost = d.host === BK.uid; me = this.roster.findIndex((p) => p.id === BK.uid);
+    this.doc = d; this.roster = d.roster || []; if (d.host) this.isHost = d.host === BK.uid; setTimeout(() => { try { LIVE.sync(); } catch (e) {} }, 0); me = this.roster.findIndex((p) => p.id === BK.uid);
     if (d.status === 'lobby') { this.inPlacement = false; this.drawLobby(d); return; }
     if (me < 0) { toast('The lobby was full'); leaveGame(); return; }
     if (d.status === 'placing') {
@@ -2291,7 +2326,7 @@ const NET = {
   async ready(fleet) { try { await this.seats(this.code).doc(BK.uid).set({ ...this.seat({ ready: true, fleet }), ...(this.myGear || {}), fleet, ready: true, name: this.roster[me].name }); $('#bSub').textContent = 'Waiting for the other captains…'; }
     catch (e) { this.err(e); toast('Could not send your fleet'); placing.locked = false; $('#pReady').disabled = false; $('#pReady').textContent = 'READY'; } },
   push(G) { this.write({ G, status: G.status }); },
-  sendVoice(to, b64, mime, dur) { if (!this.code) return; this.msgs(this.code).add({ from: BK.uid, name: (this.roster[me] || {}).name || PROF.p.name, seat: me, to, text: '(voice)', voice: b64, mime: String(mime).slice(0, 40), dur, at: Date.now() }).catch(() => toast('Radio message not sent')); },
+  sendVoice(to, b64, mime, dur, live) { if (!this.code) return; this.msgs(this.code).add({ from: BK.uid, name: (this.roster[me] || {}).name || PROF.p.name, seat: me, to, text: '(voice)', voice: b64, mime: String(mime).slice(0, 40), dur, live: live && live.length ? live : null, at: Date.now() }).catch(() => toast('Radio message not sent')); },
   send(to, text, asName, asSeat) { if (!this.code) return; this.msgs(this.code).add({ from: BK.uid, name: asName || (this.roster[me] || {}).name || PROF.p.name, seat: asSeat != null ? asSeat : me, to, text: String(text).slice(0, 120), at: Date.now() }).catch(() => toast('Message not sent')); },
   seatOf(id) { return (this.seatDocs || []).find((x) => x.id === id) || {}; },
   // Who runs the rematch: the host, or the first captain still here if the host left.
@@ -2770,5 +2805,5 @@ renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); SEASON.claim(); setInterval(() => CUP.note(), 600000); })();
 if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
-window.__fr = { scr: (x, y) => { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }, FCUP, startLocal: (t) => startLocal(t), receive: (G) => receive(G), KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__fr = { LIVE, NET, BK, CHAT, scr: (x, y) => { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }, FCUP, startLocal: (t) => startLocal(t), receive: (G) => receive(G), KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
