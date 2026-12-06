@@ -23,7 +23,7 @@
   };
   const CLS = Object.keys(CLASSES);
   // Which ship class must be afloat to use each power-up. Aircraft all need a carrier.
-  const REQ = { air: ['carrier'], thunder: ['battleship'], incendiary: ['battleship'], cluster: ['cruiser'], radar: ['cruiser', 'destroyer'], jammer: ['destroyer'], torpedo: ['submarine'], drone: ['patrol'], repair: ['patrol'] };
+  const REQ = { air: ['carrier'], thunder: ['battleship'], incendiary: ['battleship'], cluster: ['cruiser'], radar: ['cruiser', 'destroyer'], jammer: ['destroyer'], depth: ['destroyer', 'patrol'], torpedo: ['submarine'], drone: ['patrol'], repair: ['patrol'] };
   const reqFor = (w) => (String(w).startsWith('p:') ? ['carrier'] : REQ[w] || null);
   const capFor = (n) => 3 * n + 2;
   const CAPTAINS = {
@@ -111,6 +111,7 @@
     jammer: { n: 'Jammer', cost: 3, ends: false, price: 1800, d: "Drains all of a chosen enemy's energy. You still get to fire." },
     repair: { n: 'Damage control', cost: 4, ends: true, price: 2000, d: 'Patches one damaged square on one of your ships that is still afloat.' },
     thunder: { n: 'Thunder strike', cost: 6, ends: true, price: 3500, d: 'Missile barrage on a 3×3 area.' },
+    depth: { n: 'Depth charges', cost: 2, ends: true, price: 1600, d: 'Blankets a 3×3 area underwater and hits one submarine square in it. Ignores other ships and reveals nothing about them.' },
   };
   const SPECIALS = Object.keys(WEAPONS).filter((k) => k !== 'fire');
   const DEFAULT_KIT = ['radar', 'air'];
@@ -288,8 +289,12 @@
       return null;
     }
     const victim = G.players[res.p]; const ship = victim.fleet[res.i];
+    // Submarines crash-dive under air attack: bombs and missiles cannot reach them, but the attacker gets a sonar contact.
+    if (ship.cls === 'submarine' && (w === 'air' || w === 'cluster' || w === 'thunder' || String(w).startsWith('p:'))) {
+      G.contacts = G.contacts || []; if (!G.contacts.some(([a, b]) => a === x && b === y)) G.contacts.push([x, y, res.p]);
+      ev.push({ t: 'dived', x, y, by: me, p: res.p }); return { dived: true }; }
     if (ship.def > 0) { ship.def--; ev.push({ t: 'deflect', x, y, by: me, p: res.p, left: ship.def }); return { deflect: true }; }
-    G.shots[k] = { r: 'h', by: me };
+    G.shots[k] = { r: 'h', by: me }; if (G.contacts) G.contacts = G.contacts.filter(([a, b]) => a !== x || b !== y);
     P.hits++; P.st.hitw[w] = (P.st.hitw[w] || 0) + 1;
     const bonus = 1 + (w === 'fire' && afloat(P, 'bigguns') ? 1 : 0) + (w === 'fire' && hasMod(P, 'gunnery') ? 1 : 0) + (w === 'fire' && P.doc === 'striker' ? 1 : 0);
     P.energy = Math.min(maxEnergy(P), P.energy + bonus);
@@ -320,7 +325,7 @@
     if (w === 'p:dive') return dir === 'v' ? [[x, y], [x, y + 1]] : [[x, y], [x + 1, y]];
     if (w === 'p:carpet') w = 'thunder';
     if (w === 'p:sonobuoy') return [];
-    if (w === 'thunder' || w === 'radar') { const c = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) c.push([x + dx, y + dy]); return c; }
+    if (w === 'thunder' || w === 'radar' || w === 'depth') { const c = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) c.push([x + dx, y + dy]); return c; }
     if (w === 'torpedo') {
       const [dx, dy] = DV[dir] || DV.e; const z = zoneOf(x, y); const c = [];
       for (let i = 0; i < 4; i++) { const a = x + dx * i, b = y + dy * i; if (!inBoard(a, b) || zoneOf(a, b) !== z) break; c.push([a, b]); }
@@ -353,6 +358,7 @@
     const z = zoneOf(x, y);
     if (w === 'fire' || w === 'incendiary') return targetable(G, me, x, y) ? '' : z === me ? 'That is your own fleet' : 'Pick an open square in an enemy zone';
     if (w === 'air' || w === 'cluster' || w === 'thunder') return areaCells(w, x, y, dir).some(([a, b]) => targetable(G, me, a, b)) ? '' : 'No open enemy squares under that strike';
+    if (w === 'depth') return enemyZone(G, me, z) && areaCells(w, x, y).some(([a, b]) => targetable(G, me, a, b)) ? '' : 'Drop depth charges on open water in an enemy zone';
     if (w === 'torpedo') return enemyZone(G, me, z) && areaCells(w, x, y, dir).some(([a, b]) => !G.shots[key(a, b)]) ? '' : 'Launch the torpedo into open water in an enemy zone';
     if (w === 'radar') return '';
     if (w === 'drone') return enemyZone(G, me, z) ? '' : 'Tap any square in a living enemy zone';
@@ -424,6 +430,11 @@
       ev.push({ t: w, by: me, x, y, dir, cells });
       blocked.forEach((c) => { const ce = capEv.find((e) => e.x === c[0] && e.y === c[1]); ev.push(ce || { t: 'flak', p: zoneOf(c[0], c[1]), x: c[0], y: c[1] }); });
       cells.forEach(([a2, b2]) => strike(G, me, a2, b2, ev, w));
+    } else if (w === 'depth') {
+      const cells = areaCells(w, x, y).filter(([a2, b2]) => targetable(G, me, a2, b2)); ev.push({ t: 'depth', by: me, x, y, cells }); let got = 0;
+      const subC = cells.filter(([a2, b2]) => { const s2 = shipAt(G, a2, b2); return s2 && G.players[s2.p].fleet[s2.i].cls === 'submarine'; });
+      if (subC.length) { const [a2, b2] = subC[Math.floor(Math.random() * subC.length)]; strike(G, me, a2, b2, ev, w); got++; }
+      if (!got) ev.push({ t: 'depthmiss', by: me, x, y });
     } else if (w === 'torpedo') {
       const path = areaCells(w, x, y, dir); ev.push({ t: 'torpedo', by: me, x, y, dir, path });
       for (const [a2, b2] of path) { if (isRock(a2, b2)) { ev.push({ t: 'reef', x: a2, y: b2, by: me }); break; } if (G.shots[key(a2, b2)] || !enemyZone(G, me, zoneOf(a2, b2))) continue; if (strike(G, me, a2, b2, ev, w)) break; }

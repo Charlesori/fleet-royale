@@ -905,6 +905,7 @@ function frameBody() {
       { const sk = g.userData.smokes; if (dm > 0.3 && Math.random() < dm * 0.04 && sk && sk.length) { const p = g.localToWorld(sk[Math.floor(Math.random() * sk.length)].clone()); FX.spawn(0, p, V(rand(-.6, .6), rand(.8, 1.6), rand(-.6, .6)), rand(.08, .14), 0.5); } }
       const sm = g.userData.smokes; if (sm && sm.length && Math.random() < 0.18 * sm.length * (1 + dm)) { const p = g.localToWorld(sm[Math.floor(Math.random() * sm.length)].clone()); SMOKE.spawn(2, p, V(rand(-.1, .1), rand(.5, .9), rand(-.1, .1)), 2.2 + dm * 1.5, 0.28 + dm * 0.25); if (Math.random() < 0.3) FX.spawn(0, p.clone(), V(rand(-.1, .1), rand(.3, .6), rand(-.1, .1)), rand(.2, .35), 0.3); } if (g.userData.foam) g.userData.foam.material.opacity = 0.5 + Math.sin(T * 2 + b.x) * 0.15; } });
   markers.children.forEach((g) => { const u = g.userData; g.position.y = waveH(u.x, u.z, T) * (u.r === 'm' ? 1 : 0.4); });
+  contactG.children.forEach((g, i) => { const k = (T * 0.8 + i * 0.3) % 1; g.children[0].scale.setScalar(0.6 + k * 1.2); g.children[1].scale.setScalar(0.5 + ((k + 0.5) % 1) * 1.4); g.children[2].position.y = 0.35 + Math.sin(T * 3 + i) * 0.06; }); CONTM.opacity = 0.55 + Math.sin(T * 4) * 0.25;
   emitAcc += dt; if (emitAcc > 0.06) { emitAcc = 0; burning.forEach((b) => { const sunk = b.sunk;
     if (!sunk) { FX.spawn(0, V(b.x + rand(-.18, .18), 0.25, b.z + rand(-.18, .18)), V(rand(-.25, .25), rand(.7, 1.4), rand(-.25, .25)), rand(.5, .9), rand(.4, .7)); FX.spawn(0, V(b.x, 0.2, b.z), V(0, rand(.3, .6), 0), .4, .8); }
     if (Math.random() < (sunk ? 0.25 : 0.5)) SMOKE.spawn(2, V(b.x, 0.6, b.z), V(rand(-.15, .15), rand(.5, 1), rand(-.15, .15)), rand(2.5, 4), rand(.35, .6)); }); }
@@ -966,7 +967,12 @@ function syncShips(G, animate) {
     if (sunk && !g.userData.sunk) { g.userData.sunk = true; g.userData.roll = (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.5); if (!animate) g.userData.sinkK = 1; else if (s.cells.length >= 3 && s.k !== 'submarine' && Math.random() < 0.75) g.userData.split = true; } }));
   for (const [k, g] of shipMeshes) if (!want.has(k)) { shipGroup.remove(g); shipMeshes.delete(k); }
 }
-function syncMarkers(G) {
+// Sonar contacts: where a submarine crash-dived under a bomb. Pulsing rings until someone shells that square.
+const contactG = new THREE.Group(); scene.add(contactG); const CONTM = new THREE.MeshBasicMaterial({ color: 0x3df2c4, transparent: true, opacity: 0.8, depthWrite: false });
+function syncContacts(G) { const want = (G.contacts || []).filter(([x, y]) => !G.shots[FR.key(x, y)]); const sig = JSON.stringify(want); if (contactG.userData.sig === sig) return; contactG.userData.sig = sig; contactG.clear();
+  want.forEach(([x, y]) => { const c = cell(x, y), g = new THREE.Group(); g.position.set(c.x, 0.06, c.z); for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(new THREE.RingGeometry(0.22 + i * 0.12, 0.26 + i * 0.12, 28), CONTM); r.rotation.x = -Math.PI / 2; g.add(r); }
+    const pin = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 4), CONTM); pin.position.y = 0.35; pin.rotation.x = Math.PI; g.add(pin); contactG.add(g); }); }
+function syncMarkers(G) { try { syncContacts(G); } catch (e) {}
   for (const [k, g] of [...markerMap]) if (!G.shots[k]) { markers.remove(g); markerMap.delete(k); burning = burning.filter((b) => b.k !== k); }
   for (const [k, s] of Object.entries(G.shots)) { const [x, y] = k.split(',').map(Number); addMarker(x, y, s.r); }
   const sunkCells = new Set(); G.sunk.forEach(({ p, i }) => G.players[p].fleet[i].cells.forEach(([x, y]) => sunkCells.add(FR.key(x, y))));
@@ -1225,6 +1231,12 @@ async function playEvents(evs, G, prev) {
     else if (ev.t === 'bounty') { toast('Bounty on ' + nm(ev.p) + '! Sink their ships for +3 energy and 75 gold', '#ff8a3d', 3200); SFX.notes([392, 330, 262], 'sawtooth', 0.08, 0.16); await wait(600); }
     else if (ev.t === 'bountyclaim') { toast((ev.by === me ? 'You' : nm(ev.by)) + ' claimed the bounty on ' + nm(ev.p) + '!', '#ffc53d', 2600); await wait(400); }
     else if (ev.t === 'reef') { const c = cell(ev.x, ev.y); explode(c, 0.8); SFX.boom(0.7); toast('Torpedo hit a reef', '#cfd8e3', 1800); await wait(400); }
+    else if (ev.t === 'dived') { const c = cell(ev.x, ev.y); for (let i = 0; i < 14; i++) setTimeout(() => SMOKE.spawn(3, c.clone().setY(0.05), V(rand(-.15, .15), rand(.3, .7), rand(-.15, .15)), 0.6, 0.12), i * 60); ring(c, 0x3df2c4, 1.4, 1.1, 0.9, 0.06); SFX.at(c).ping();
+      toast(ev.p === me ? 'Your submarine crash-dived! The bombs missed it' : 'Sonar contact! A submarine dived under the bombs. Shells, torpedoes and depth charges can still hit it', ev.p === me ? FR.COLORS[me] : '#3df2c4', 3200); syncContacts(G); await wait(300); }
+    else if (ev.t === 'depth') { toast(nm(ev.by) + ' drops depth charges', '#3df2c4', 1800); const from = launchPoint(prev, ev.by); SFX.at(from).cannon();
+      for (const [i, [x, y]] of ev.cells.entries()) { const c = cell(x, y); setTimeout(() => { splashFx(c); if (!SFX.at(c).sample('waterBlast', { gain: 0.5, wet: 0.5, lp: 900, rate: 0.8 })) SFX.splash(); ring(c, 0x9fd8ff, 0.9, 0.9, 0.5, 0.04); }, 250 + i * 110); }
+      shake = Math.max(shake, 0.12); buzz(ev.cells.some(([x, y]) => FR.zoneOf(x, y) === me) ? [80, 60, 80] : 30); await wait(900 + ev.cells.length * 110); }
+    else if (ev.t === 'depthmiss') { if (ev.by === me) toast('No submarine under those depth charges', '#cfd8e3', 1800); }
     else if (ev.t === 'radar') { const c = cell(ev.x, ev.y); SFX.ping(); if (ev.by === me) SFX.sample('morse', { gain: 0.25, wet: 0.2, delay: 0.6, dur: 2.5 }); for (let i = 0; i < 3; i++) setTimeout(() => ring(c, 0x45e08a, 1.7, 1.2, 0.9, 0.16), i * 260);
       for (let i = 0; i < 40; i++) { const a = rand(0, 6.28); FX.spawn(5, V(c.x, 0.2, c.z), V(Math.cos(a) * 2.2 * (ev.big ? 1.7 : 1), 0.2, Math.sin(a) * 2.2 * (ev.big ? 1.7 : 1)), 0.7, 0.12); }
       if (ev.by === me) toast(ev.n ? 'Radar: ' + ev.n + ' ship square' + (ev.n > 1 ? 's' : '') + ' in range' : 'Radar: area is clear', true); else toast(nm(ev.by) + ' ran a radar sweep');
@@ -1260,10 +1272,10 @@ async function playEvents(evs, G, prev) {
 function explodeMuzzle(p) { for (let i = 0; i < 10; i++) FX.spawn(0, p.clone(), V(rand(-1, 1), rand(.5, 2), rand(-1, 1)), 0.3, 0.3); for (let i = 0; i < 6; i++) SMOKE.spawn(2, p.clone(), V(rand(-.4, .4), rand(.3, .8), rand(-.4, .4)), 1.5, 0.3); }
 
 /* ======================= HUD ======================= */
-const LABEL = { fire: 'FIRE', radar: 'SCAN', air: 'STRIKE', torpedo: 'LAUNCH', cluster: 'BOMB', incendiary: 'FIRE', drone: 'LAUNCH', jammer: 'JAM', repair: 'REPAIR', thunder: 'STRIKE' };
+const LABEL = { fire: 'FIRE', radar: 'SCAN', air: 'STRIKE', torpedo: 'LAUNCH', cluster: 'BOMB', incendiary: 'FIRE', drone: 'LAUNCH', jammer: 'JAM', repair: 'REPAIR', thunder: 'STRIKE', depth: 'DROP' };
 const HINT = { fire: 'Tap an enemy square, then Fire', radar: 'Tap any square to scan around it', air: 'Tap the middle of a 3-square strike', torpedo: 'Tap where the torpedo enters, then rotate its heading',
   cluster: 'Tap the top-left of a 2×2 block', incendiary: 'Tap an enemy square to set it ablaze', drone: "Tap any square in an enemy's zone", jammer: "Tap any square in the zone you want to jam",
-  repair: 'Tap a damaged square on your own ship', thunder: 'Tap the centre of a 3×3 barrage' };
+  repair: 'Tap a damaged square on your own ship', thunder: 'Tap the centre of a 3×3 barrage', depth: 'Tap the centre of a 3×3 depth-charge drop (subs only)' };
 function myTurnNow(G) { return G && G.status === 'playing' && G.turn === me && G.players[me] && G.players[me].alive; }
 const isPlane = (w) => String(w).startsWith('p:');
 const winfo = (w) => (isPlane(w) ? { n: FR.AIRCRAFT[w.slice(2)].n, dirs: FR.AIRCRAFT[w.slice(2)].dirs, ends: FR.AIRCRAFT[w.slice(2)].ends, kind: FR.AIRCRAFT[w.slice(2)].kind } : FR.WEAPONS[w]);
@@ -2596,5 +2608,5 @@ renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); SEASON.claim(); setInterval(() => CUP.note(), 600000); })();
 if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
-window.__fr = { KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__fr = { receive: (G) => receive(G), KC: (G, s) => KILLCAM.show(shipCenter(s)), MODELS, buildShip, syncShips, setCam: (o) => Object.assign(camGoal, o), MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
