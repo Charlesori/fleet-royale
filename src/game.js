@@ -2477,6 +2477,10 @@ const HOT = { on: false, names: [], cur: -1,
     await wait(900); shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); await this.curtain(P.name, FR.COLORS[G.turn], 'Your turn. Everyone else, look away!'); me = G.turn; fullSync(G); renderHUD(G); return true; },
 };
 $('#btnHot').addEventListener('click', () => HOT.open());
+function howTo() { audioOn(); const v = $('#howV'); $('#howto').classList.remove('hide'); try { MUSIC.setOn && MUSIC.on && (howTo.m = true, MUSIC.setOn(false)); } catch (e) {} v.currentTime = 0; v.play().catch(() => {}); }
+$('#btnHowTo').addEventListener('click', howTo);
+$('#howX').addEventListener('click', () => { const v = $('#howV'); v.pause(); $('#howto').classList.add('hide'); if (howTo.m) { howTo.m = false; MUSIC.setOn(true); } });
+$('#howV').addEventListener('ended', () => $('#howX').click());
 $$('#hotN button').forEach((b) => b.addEventListener('click', () => { $$('#hotN button').forEach((q) => q.classList.toggle('on', q === b)); HOT.render(); }));
 $('#hotGo').addEventListener('click', () => HOT.start()); $('#hotX').addEventListener('click', () => show('home'));
 
