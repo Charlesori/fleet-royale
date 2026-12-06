@@ -184,8 +184,10 @@ const MUSIC = {
   beat() { return 60 / [66, 84, 104][this.level] / 2; },
   tick() { const c = SFX.ctx; if (!c) return; while (this.next < c.currentTime + 0.35) { this.play(this.step, this.next); this.step++; this.next += this.beat(); } },
   hz: (m) => 440 * Math.pow(2, (m - 69) / 12),
+  theme: store.get('fr-mtheme') || 'classic',
+  setTheme(v) { this.theme = v; store.set('fr-mtheme', v); },
   play(step, t) {
-    if (!this.on) return; const c = SFX.ctx, L = this.level, b = this.beat();
+    if (!this.on) return; if (this.theme !== 'classic') return this.alt(step, t); const c = SFX.ctx, L = this.level, b = this.beat();
     const CH = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]; const ch = CH[Math.floor(step / 16) % 4];
     const tone = (m, t0, dur, type, vol, cut) => { const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = type; o.frequency.value = this.hz(m);
       f.type = 'lowpass'; f.frequency.value = cut; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.6, dur * 0.3)); g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
@@ -201,7 +203,55 @@ const MUSIC = {
       g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); n.connect(f); f.connect(g); g.connect(this.g); n.start(t, Math.random()); n.stop(t + 0.06); }
     if (L >= 2 && step % 16 === 12) tone(ch[2] + 12, t, b * 3, 'square', 0.03, 1800);
   },
+  // Other music themes: military march, deep-sea drone, retro 8-bit.
+  alt(step, t) { const c = SFX.ctx, L = this.level, b = this.beat(), th = this.theme;
+    const tone = (m, t0, dur, type, vol, cut, att = 0.02) => { const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = type; o.frequency.value = this.hz(m);
+      f.type = 'lowpass'; f.frequency.value = cut; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + Math.min(dur * 0.5, att)); g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(f); f.connect(g); g.connect(this.g); o.start(t0); o.stop(t0 + dur + 0.05); };
+    const hiss = (t0, vol, len, hp) => { const n = SFX.src(), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'highpass'; f.frequency.value = hp; g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len); n.connect(f); f.connect(g); g.connect(this.g); n.start(t0, Math.random()); n.stop(t0 + len + 0.02); };
+    const kick = (t0, f0, vol, len) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f0 * 0.45, t0 + len); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len); o.connect(g); g.connect(this.g); o.start(t0); o.stop(t0 + len + 0.02); };
+    const s16 = step % 16, bar = Math.floor(step / 16) % 4;
+    if (th === 'march') { const CH = [[50, 54, 57], [55, 59, 62], [57, 61, 64], [50, 54, 57]], ch = CH[bar];
+      const MEL = [0, -1, 2, -1, 1, -1, 2, 1, 0, -1, -1, -1, 2, -1, 1, -1];
+      if (s16 % 4 === 0) tone(ch[0] - 24, t, b * 1.8, 'sawtooth', 0.09, 500);
+      if (MEL[s16] >= 0 && L >= 0) tone(ch[MEL[s16]] + 12, t, b * (s16 === 8 ? 3.5 : 1.7), 'sawtooth', 0.045, 1600, 0.03);
+      if (s16 === 0) ch.forEach((m) => tone(m, t, b * 15, 'triangle', 0.03, 1100, 0.2));
+      if (s16 % 2 === 0 || (L >= 1 && s16 % 4 === 3)) hiss(t, s16 % 4 === 0 ? 0.12 : 0.06, 0.09, 1800);
+      if (L >= 1 && s16 % 8 === 0) kick(t, 70, 0.8, 0.4);
+      if (L >= 2 && s16 % 4 === 2) hiss(t, 0.14, 0.14, 1200); }
+    else if (th === 'deep') { const R = [45, 41, 43, 40][bar];
+      if (s16 === 0) { tone(R - 12, t, b * 17, 'sine', 0.09, 300, 1.2); tone(R + 7, t, b * 17, 'triangle', 0.025, 700, 2); }
+      if (s16 % 8 === 4) tone(R + 24 + [0, 3, 7, 10][(step >> 3) % 4], t, b * 6, 'sine', 0.035, 2500, 0.4);
+      if (s16 === 10 && (step >> 4) % 2) tone(R + 36, t, b * 4, 'sine', 0.02, 4000, 0.05);
+      if (L >= 1 && s16 % 8 === 0) kick(t, 55, 0.6, 0.7);
+      if (L >= 2 && s16 % 4 === 2) hiss(t, 0.04, 0.3, 3000); }
+    else if (th === 'retro') { const CH = [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 56, 59]], ch = CH[bar];
+      tone(ch[s16 % 3] + 12 + (s16 % 6 > 2 ? 12 : 0), t, b * 0.9, 'square', 0.035, 5000, 0.005);
+      if (s16 % 2 === 0) tone(ch[0] - 12, t, b * 1.8, 'triangle', 0.08, 3000, 0.005);
+      if (L >= 1 && s16 % 4 === 0) kick(t, 140, 0.5, 0.12);
+      if (L >= 1 && s16 % 4 === 2) hiss(t, 0.07, 0.06, 4000);
+      if (L >= 2 && s16 % 8 === 6) tone(ch[2] + 24, t, b * 2, 'square', 0.025, 6000, 0.005); }
+  },
 };
+/* Retro 8-bit sound effect pack: swaps the realistic effects for arcade chirps when chosen in Settings. */
+SFX.pack = store.get('fr-sfxpack') || 'real';
+(() => { const R = {
+    boom() { const t = SFX.ctx.currentTime; SFX.tone(t, 'square', 220, 40, 0.5, 0.005, 0.35, 0.5, 0.1); SFX.layer(t, 'white', 'lowpass', 3000, 300, 0.4, 0.005, 0.5, 0.45, 0.7, 0.1); },
+    splash() { const t = SFX.ctx.currentTime; SFX.layer(t, 'white', 'bandpass', 4000, 1200, 0.25, 0.005, 0.25, 0.25, 1, 0.05); },
+    cannon() { const t = SFX.ctx.currentTime; SFX.tone(t, 'square', 600, 120, 0.15, 0.003, 0.25, 0.15, 0.05); },
+    missile() { const t = SFX.ctx.currentTime; SFX.tone(t, 'square', 200, 1400, 0.6, 0.01, 0.15, 0.6, 0.05); },
+    jet() { const t = SFX.ctx.currentTime; SFX.tone(t, 'sawtooth', 900, 300, 1.2, 0.05, 0.12, 1.2, 0.05); },
+    click() { const t = SFX.ctx.currentTime; SFX.tone(t, 'square', 1200, 1200, 0, 0.002, 0.08, 0.04, 0); },
+    ok() { const t = SFX.ctx.currentTime; [0, 0.07].forEach((d, i) => SFX.tone(t + d, 'square', [880, 1320][i], [880, 1320][i], 0, 0.003, 0.12, 0.08, 0)); },
+    ping() { const t = SFX.ctx.currentTime; SFX.tone(t, 'square', 1600, 1600, 0, 0.002, 0.12, 0.15, 0.1); },
+    whistle() { const t = SFX.ctx.currentTime; SFX.tone(t, 'square', 1800, 500, 0.7, 0.01, 0.1, 0.7, 0.05); },
+    zap() { const t = SFX.ctx.currentTime; SFX.tone(t, 'square', 1500, 100, 0.3, 0.003, 0.18, 0.3, 0.05); },
+    clang() { const t = SFX.ctx.currentTime; SFX.tone(t, 'square', 700, 650, 0.1, 0.002, 0.2, 0.12, 0.1); },
+    win() { const t = SFX.ctx.currentTime; [60, 64, 67, 72, 67, 72].forEach((m, i) => SFX.tone(t + i * 0.12, 'square', MUSIC.hz(m + 12), MUSIC.hz(m + 12), 0, 0.003, 0.15, i === 5 ? 0.5 : 0.1, 0.1)); },
+    lose() { const t = SFX.ctx.currentTime; [67, 63, 60, 55].forEach((m, i) => SFX.tone(t + i * 0.2, 'square', MUSIC.hz(m), MUSIC.hz(m), 0, 0.003, 0.15, i === 3 ? 0.6 : 0.17, 0.1)); },
+  };
+  Object.keys(R).forEach((k) => { const orig = SFX[k]; if (typeof orig !== 'function') return; SFX[k] = function (...a) { if (SFX.pack === 'retro' && SFX.ctx && SFX.on) { try { return R[k](...a); } catch (e) {} } return orig.apply(SFX, a); }; });
+})();
 const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
 
 /* ======================= SCENE ======================= */
@@ -1852,6 +1902,8 @@ $$('#teamSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === 
 $$('#cbSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-cb') || 'off')); b.addEventListener('click', () => { store.set('fr-cb', b.dataset.n); $$('#cbSel button').forEach((q) => q.classList.toggle('on', q === b)); CB.apply(); }); });
 $$('#langSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === ((window.I18N && I18N.lang) || 'en')); b.addEventListener('click', () => { if (window.I18N) I18N.set(b.dataset.n); $$('#langSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#callSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-callouts') || 'on')); b.addEventListener('click', () => { store.set('fr-callouts', b.dataset.n); $$('#callSel button').forEach((q) => q.classList.toggle('on', q === b)); if (b.dataset.n === 'on') { audioOn(); CALL.siren(); } }); });
+$$('#mthemeSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === MUSIC.theme); b.addEventListener('click', () => { audioOn(); MUSIC.setTheme(b.dataset.n); if (!MUSIC.on) MUSIC.setOn(true); $$('#mthemeSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
+$$('#sfxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === SFX.pack); b.addEventListener('click', () => { audioOn(); SFX.pack = b.dataset.n; store.set('fr-sfxpack', b.dataset.n); $$('#sfxSel button').forEach((q) => q.classList.toggle('on', q === b)); SFX.boom(); }); });
 $$('#againSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-again') || 'on')); b.addEventListener('click', () => { store.set('fr-again', b.dataset.n); $$('#againSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#reefSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-reefs') || 'on')); b.addEventListener('click', () => { store.set('fr-reefs', b.dataset.n); $$('#reefSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#wxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-wx') || 'dusk')); b.addEventListener('click', () => { store.set('fr-wx', b.dataset.n); $$('#wxSel button').forEach((q) => q.classList.toggle('on', q === b)); if (mode === 'home') WX.set(WX.pref()); }); });
