@@ -67,13 +67,21 @@ const SFX = {
       s.connect(fl); fl.connect(g); g.connect(this.master); s.start(0, off); lfo.start(); };
     wave('brown', 420, 0.1, 0.09, 0); wave('pink', 900, 0.025, 0.13, 1.7); wave('brown', 160, 0.08, 0.05, 2.9);
   },
+  // Recorded ambience: sea and seabirds, below-deck engine hum, wind in storms. Fades in once the files are loaded.
+  loops: {}, loop(k, vol) { const c = this.ctx; if (!c) return; let L = this.loops[k]; const b = (this.buf[k] || [])[0];
+    if (!L && b) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(this.master); s.start(0, Math.random() * b.duration); L = this.loops[k] = { s, g }; }
+    if (L) L.g.gain.setTargetAtTime(vol, c.currentTime, 1.2); },
+  scene(k) { this.sceneK = k; const storm = WX && WX.cur === 'storm', night = WX && WX.cur === 'night';
+    this.loop('seaAmb', k === 'home' ? 0.22 : 0.13); this.loop('engine', k === 'battle' ? 0.05 : 0); this.loop('wind', storm ? 0.22 : 0); this.loop('gulls', k === 'home' && !storm && !night ? 0.1 : 0); },
   ok() { return this.ctx && this.on; },
   // Real recorded effects (sfx/manifest.js lists them). Each effect falls back to synthesis when no file is present.
   buf: {}, async loadSamples() {
     const man = window.SFX_FILES || {}; const c = this.ctx; if (!c) return;
-    for (const [k, files] of Object.entries(man)) for (const f of files) {
-      try { const ab = await fetch('sfx/' + f).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); });
-        const b = await new Promise((res, rej) => c.decodeAudioData(ab, res, rej)); (this.buf[k] = this.buf[k] || []).push(b); } catch (e) {} }
+    const jobs = []; for (const [k, files] of Object.entries(man)) for (const f of files) jobs.push([k, f]);
+    const one = async ([k, f]) => { try { const ab = await fetch('sfx/' + f).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); });
+        const b = await new Promise((res, rej) => c.decodeAudioData(ab, res, rej)); (this.buf[k] = this.buf[k] || []).push(b); } catch (e) {} };
+    await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (jobs.length) await one(jobs.shift()); }));
+    try { this.scene(this.sceneK || (mode === 'home' ? 'home' : 'battle')); } catch (e) {}
   },
   sample(k, o = {}) {
     const arr = this.buf[k]; if (!arr || !arr.length) return false; if (!this.ok()) return true;
@@ -85,7 +93,7 @@ const SFX = {
   },
   click() { if (!this.ok()) return; const t = this.ctx.currentTime; this.panV = 0; this.layer(t, 'white', 'bandpass', 3200, 3200, 0, 0.001, 0.25, 0.03, 2, 0); this.tone(t, 'sine', 1400, 900, 0.03, 0.001, 0.05, 0.04, 0); },
   // Naval gun: sharp crack, chest-thump body, sub boom, and echoes rolling off the water.
-  cannon() { if (this.sample('cannon', { gain: 1, wet: 0.45 })) return; if (!this.ok()) return; const t = this.ctx.currentTime;
+  cannon(big) { if (big && this.sample('gunBig', { gain: 1.1, wet: 0.5 })) return; if (this.sample('cannon', { gain: 1, wet: 0.45 })) return; if (!this.ok()) return; const t = this.ctx.currentTime;
     this.layer(t, 'white', 'highpass', 1800, 1800, 0, 0.001, 1.0, 0.05, 0.7, 0.2);
     this.layer(t, 'brown', 'lowpass', 1400, 120, 0.5, 0.002, 1.4, 0.9, 0.9, 0.5);
     this.tone(t, 'sine', 62, 34, 0.35, 0.003, 0.9, 0.5, 0.2);
@@ -1004,7 +1012,7 @@ const REPLAY = { states: [], gid: null, on: false, timer: null, i: 0,
 };
 let evFx = null;
 function applyEventFx(k, on) { if (evFx === (on ? k : null)) return; if (evFx === 'fog' || evFx === 'squall') { WX.cur = null; WX.set((latest && latest.wx) || WX.pref()); } evFx = on ? k : null;
-  if (!on) return; if (k === 'fog') { scene.fog.near = 6; scene.fog.far = 34; water.material.uniforms.uFog.value.copy(scene.fog.color); }
+  if (!on) return; if (k === 'fog') { SFX.sample('foghorn', { gain: 0.6, wet: 0.7 }); scene.fog.near = 6; scene.fog.far = 34; water.material.uniforms.uFog.value.copy(scene.fog.color); }
   if (k === 'squall') { WX.makeRain(); WX.rain.visible = true; WX.cur = 'storm'; water.material.uniforms.uAmp.value = 1.7; } }
 /* ---------- Live spectating: watch a friend's online battle (fog of war stays on) ---------- */
 const WATCH = { unsub: null, on: false, code: '',
@@ -1043,7 +1051,7 @@ async function pump() {
   } catch (e) { console.error(e); }
   busy = false; afterPump();
 }
-function toast(msg, big, ms = 2200) { const d = document.createElement('div'); d.className = 't' + (big && (big === true || String(msg).length <= 26) ? ' big' : ''); d.textContent = msg; if (big && big !== true) { d.style.color = big; if (String(msg).length > 26) d.style.borderColor = big; }
+function toast(msg, big, ms = 2200) { if (msg === 'Battle stations') { try { SFX.sample('liner', { gain: 0.5, wet: 0.7, delay: 0.2 }); CALL.klaxon(); } catch (e) {} } const d = document.createElement('div'); d.className = 't' + (big && (big === true || String(msg).length <= 26) ? ' big' : ''); d.textContent = msg; if (big && big !== true) { if (msg === 'Battle stations') { try { SFX.sample('liner', { gain: 0.5, wet: 0.7, delay: 0.2 }); SFX.klaxon(); } catch (e) {} } d.style.color = big; if (String(msg).length > 26) d.style.borderColor = big; }
   $('#toast').appendChild(d); setTimeout(() => d.remove(), ms); while ($('#toast').children.length > 3) $('#toast').firstChild.remove(); }
 
 /* ---------- Cinematics ---------- */
@@ -1159,11 +1167,11 @@ const CALL = {
     torpedo: ['Torpedo in the water! Brace for impact!', 'Torpedo inbound! All hands, brace for impact!'], sortie: ['Enemy bombers inbound! Take cover!', 'Bandits overhead!'] },
   on() { return store.get('fr-callouts') !== 'off'; },
   pick(a) { return a[Math.floor(Math.random() * a.length)]; },
-  siren() { if (!SFX.ok()) return; const c = SFX.ctx, t = c.currentTime, o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+  siren() { if (SFX.sample('airraid', { gain: 0.55, wet: 0.5, dur: 4.5 })) return; if (!SFX.ok()) return; const c = SFX.ctx, t = c.currentTime, o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
     o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 1800; [o, o2].forEach((x, i) => { const fr = x.frequency, m = i ? 1.005 : 1;
       fr.setValueAtTime(260 * m, t); fr.linearRampToValueAtTime(620 * m, t + 1.0); fr.linearRampToValueAtTime(420 * m, t + 1.6); fr.linearRampToValueAtTime(640 * m, t + 2.5); fr.linearRampToValueAtTime(250 * m, t + 3.4); x.connect(f); x.start(t); x.stop(t + 3.5); });
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.11, t + 0.4); g.gain.setValueAtTime(0.11, t + 2.8); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.45); f.connect(g); SFX.out(g, 0.5); },
-  klaxon() { if (!SFX.ok()) return; const t = SFX.ctx.currentTime; for (let i = 0; i < 3; i++) { SFX.tone(t + i * 0.7, 'square', 180, 300, 0.45, 0.02, 0.09, 0.5, 0.35); SFX.tone(t + i * 0.7, 'sawtooth', 182, 302, 0.45, 0.02, 0.05, 0.5, 0.35); } },
+  klaxon() { if (SFX.sample('klaxon', { gain: 0.6, wet: 0.35 })) { SFX.sample('klaxon', { gain: 0.6, wet: 0.35, delay: 1.75 }); return; } if (!SFX.ok()) return; const t = SFX.ctx.currentTime; for (let i = 0; i < 3; i++) { SFX.tone(t + i * 0.7, 'square', 180, 300, 0.45, 0.02, 0.09, 0.5, 0.35); SFX.tone(t + i * 0.7, 'sawtooth', 182, 302, 0.45, 0.02, 0.05, 0.5, 0.35); } },
   say(line) { if (store.get('fr-tts') === 'off') { return; } SFX.speak(line).catch(() => {}); },
   fire(ev, kind) { if (!this.on() || ev.by == null) return; const cells = ev.cells || ev.path || [[ev.x, ev.y]]; const target = cells.some(([x, y]) => FR.zoneOf(x, y) === me) && ev.by !== me;
     if (ev.by === me) { const line = this.pick(this.atk[kind]); toast(line, '#ffc53d', 1800); this.say(line); }
@@ -1178,7 +1186,7 @@ async function playEvents(evs, G, prev) {
     if (ev.t === 'shell') { if (ev.retal) toast(nm(ev.by) + "'s destroyer fires back", FR.COLORS[ev.by], 1500); const to = cell(ev.x, ev.y); to.y = 0.15;
       const vis = shipMeshes.has(ev.by + '-0') || shipMeshes.has(ev.by + '-1') || shipMeshes.has(ev.by + '-2') || shipMeshes.has(ev.by + '-3');
       const from = vis ? await fireFrom(prev, ev.by, to) : launchPoint(prev, ev.by); const d = from.distanceTo(to);
-      if (!vis) { flash(from, 3); explodeMuzzle(from); } SFX.at(from).cannon(); const dur = 0.75 + d * 0.045; SFX.at(to).whistle(dur); await fly(from, to, dur, 2 + d * 0.35); }
+      if (!vis) { flash(from, 3); explodeMuzzle(from); } { const P = prev.players[ev.by], big = P && P.fleet.some((q, i) => q.k === 'battleship' && !prev.sunk.some((z) => z.p === ev.by && z.i === i)); SFX.at(from).cannon(big); } const dur = 0.75 + d * 0.045; SFX.at(to).whistle(dur); await fly(from, to, dur, 2 + d * 0.35); }
     else if (ev.t === 'air') { toast(nm(ev.by) + ' calls an airstrike'); CALL.fire(ev, 'air'); if (ev.by === me) CLIP.mark(G, 5); await airFly(ev); }
     else if (ev.t === 'cluster') { toast(nm(ev.by) + ' drops a cluster bomb'); CALL.fire(ev, 'cluster'); const from = launchPoint(prev, ev.by), c = cell(ev.x + 0.5, ev.y + 0.5); c.y = 1.2; SFX.cannon(); SFX.whistle(1.1); await fly(from, c, 1.1, 3);
       for (let i = 0; i < 30; i++) FX.spawn(1, c.clone(), V(rand(-2, 2), rand(-1, 1), rand(-2, 2)), 0.5, 0.12); }
@@ -1188,8 +1196,8 @@ async function playEvents(evs, G, prev) {
       let last = ev.path[0]; for (let j = ei + 1; j < evs.length && (evs[j].t === 'hit' || evs[j].t === 'miss' || evs[j].t === 'sunk' || evs[j].t === 'elim'); j++) if (evs[j].t === 'hit' || evs[j].t === 'miss') last = [evs[j].x, evs[j].y];
       const from = cell(ev.path[0][0] - dx * 1.5, ev.path[0][1] - dy * 1.5), to = cell(last[0], last[1]); if (!SFX.at(from).sample('torpedo', { gain: 0.9 })) SFX.splash(); await torpedoRun(from, to, 0.5 + from.distanceTo(to) * 0.18); }
     else if (ev.t === 'spread') { toast('Fire spreads across the hull', '#ff7a2f', 1400); }
-    else if (ev.t === 'hit') { if (ev.by === me) { setTimeout(() => TUT.on('hit'), 900); setTimeout(() => HAP.hit('MEDIUM'), 300); } const c = cell(ev.x, ev.y); explode(c, 1); SFX.boom(1); addMarker(ev.x, ev.y, 'h'); if (ev.p === me) buzz([60, 40, 120]); await wait(380); }
-    else if (ev.t === 'miss') { if (ev.by === me || ev.p === me) setTimeout(() => HAP.hit('LIGHT'), 250); if (ev.by === me) setTimeout(() => TUT.on('miss'), 700); const c = cell(ev.x, ev.y); splashFx(c); SFX.splash(); addMarker(ev.x, ev.y, 'm'); await wait(260); }
+    else if (ev.t === 'hit') { if (ev.by === me) { setTimeout(() => TUT.on('hit'), 900); setTimeout(() => HAP.hit('MEDIUM'), 300); } const c = cell(ev.x, ev.y); explode(c, 1); { const far = ev.by !== me && ev.p !== me && !WATCH.on, hs = (G.players[ev.p] && G.players[ev.p].fleet || []).find((q) => q.cells.some(([x, y]) => x === ev.x && y === ev.y)); SFX.at(c); if (far && SFX.sample('far', { gain: 0.9, wet: 0.6 })) {} else { SFX.boom(1); SFX.at(c).sample('metal', { gain: hs && hs.cells.length >= 4 ? 0.8 : 0.45, wet: 0.45, delay: 0.05 }); } } addMarker(ev.x, ev.y, 'h'); if (ev.p === me) buzz([60, 40, 120]); await wait(380); }
+    else if (ev.t === 'miss') { if (ev.by === me || ev.p === me) setTimeout(() => HAP.hit('LIGHT'), 250); if (ev.by === me) setTimeout(() => TUT.on('miss'), 700); const c = cell(ev.x, ev.y); splashFx(c); if (!(Math.random() < 0.6 && SFX.at(c).sample('waterBlast', { gain: 0.75, wet: 0.4 }))) SFX.at(c).splash(); addMarker(ev.x, ev.y, 'm'); await wait(260); }
     else if (ev.t === 'sunk') { if (ev.p !== me) setTimeout(() => TUT.on('sunk'), 6000); const s = G.players[ev.p].fleet[ev.i], names = s.n || 'ship';
       const final = evs.some((e) => e.t === 'elim' && e.p === ev.p);
       syncShips({ ...G, status: 'playing' }, true); const mesh = shipMeshes.get(ev.p + '-' + ev.i); const ctr = shipCenter(s);
@@ -1217,7 +1225,7 @@ async function playEvents(evs, G, prev) {
     else if (ev.t === 'bounty') { toast('Bounty on ' + nm(ev.p) + '! Sink their ships for +3 energy and 75 gold', '#ff8a3d', 3200); SFX.notes([392, 330, 262], 'sawtooth', 0.08, 0.16); await wait(600); }
     else if (ev.t === 'bountyclaim') { toast((ev.by === me ? 'You' : nm(ev.by)) + ' claimed the bounty on ' + nm(ev.p) + '!', '#ffc53d', 2600); await wait(400); }
     else if (ev.t === 'reef') { const c = cell(ev.x, ev.y); explode(c, 0.8); SFX.boom(0.7); toast('Torpedo hit a reef', '#cfd8e3', 1800); await wait(400); }
-    else if (ev.t === 'radar') { const c = cell(ev.x, ev.y); SFX.ping(); for (let i = 0; i < 3; i++) setTimeout(() => ring(c, 0x45e08a, 1.7, 1.2, 0.9, 0.16), i * 260);
+    else if (ev.t === 'radar') { const c = cell(ev.x, ev.y); SFX.ping(); if (ev.by === me) SFX.sample('morse', { gain: 0.25, wet: 0.2, delay: 0.6, dur: 2.5 }); for (let i = 0; i < 3; i++) setTimeout(() => ring(c, 0x45e08a, 1.7, 1.2, 0.9, 0.16), i * 260);
       for (let i = 0; i < 40; i++) { const a = rand(0, 6.28); FX.spawn(5, V(c.x, 0.2, c.z), V(Math.cos(a) * 2.2 * (ev.big ? 1.7 : 1), 0.2, Math.sin(a) * 2.2 * (ev.big ? 1.7 : 1)), 0.7, 0.12); }
       if (ev.by === me) toast(ev.n ? 'Radar: ' + ev.n + ' ship square' + (ev.n > 1 ? 's' : '') + ' in range' : 'Radar: area is clear', true); else toast(nm(ev.by) + ' ran a radar sweep');
       await wait(900); }
@@ -1938,7 +1946,7 @@ $('#prepGo').addEventListener('click', () => { audioOn(); SFX.click(); $('#prep'
 $('#prepBack').addEventListener('click', () => { $('#prep').classList.add('hide'); if (mode === 'online') { NET.leave(); } leaveGame(); });
 
 /* ======================= SCREENS ======================= */
-function show(id) { $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends', 'parent', 'campaign', 'settings', 'hotseat'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
+function show(id) { try { SFX.scene(id === 'home' ? 'home' : id == null ? 'battle' : SFX.sceneK); } catch (e) {} $('#prep').classList.add('hide'); ['home', 'lobby', 'over', 'friends', 'parent', 'campaign', 'settings', 'hotseat'].forEach((s) => $('#' + s).classList.toggle('hide', s !== id)); setTimeout(() => PRES.ping(), 0); if (id === 'home' && FRIENDS.cur && !FRIENDS.dismissed.has(FRIENDS.cur.id) && Date.now() - FRIENDS.cur.at < 15 * 60000) $('#invite').classList.remove('hide'); else if (id !== 'home') $('#invite').classList.add('hide'); const inGame = !id || id === 'over';
   $('#top').classList.toggle('hide', !inGame); $('#bottom').classList.toggle('hide', !inGame); $('#btnMenu').classList.toggle('hide', !inGame);
   $('#btnChat').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); $('#btnPTT').classList.toggle('hide', !(inGame || id === 'lobby') || mode === 'home'); if (id === 'home') { $('#chat').classList.add('hide'); CHAT.open = false; } }
 function myName() { return PROF.p.name || 'Captain'; }
