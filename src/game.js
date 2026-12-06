@@ -252,7 +252,14 @@ SFX.pack = store.get('fr-sfxpack') || 'real';
   };
   Object.keys(R).forEach((k) => { const orig = SFX[k]; if (typeof orig !== 'function') return; SFX[k] = function (...a) { if (SFX.pack === 'retro' && SFX.ctx && SFX.on) { try { return R[k](...a); } catch (e) {} } return orig.apply(SFX, a); }; });
 })();
-const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+// Haptics: native engine on Android (crisp impacts), vibrate() fallback elsewhere. Switch in Settings.
+const HAP = { on: store.get('fr-hap') !== 'off',
+  P() { return window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Haptics; },
+  hit(style) { if (!this.on) return; const H = this.P(); try { if (H) { H.impact({ style }); return; } } catch (e) {} try { navigator.vibrate && navigator.vibrate(style === 'HEAVY' ? 60 : style === 'MEDIUM' ? 30 : 12); } catch (e) {} },
+  pat(p) { if (!this.on) return; const H = this.P(); if (H && Array.isArray(p)) { let t = 0; p.forEach((d, i) => { if (i % 2 === 0) { setTimeout(() => { try { H.vibrate({ duration: d }); } catch (e) {} }, t); } t += d; }); return; }
+    if (H && typeof p === 'number') { try { H.vibrate({ duration: p }); } catch (e) {} return; } try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} },
+};
+const buzz = (p) => HAP.pat(p);
 
 /* ======================= SCENE ======================= */
 const stage = $('#stage');
@@ -1115,8 +1122,8 @@ async function playEvents(evs, G, prev) {
       let last = ev.path[0]; for (let j = ei + 1; j < evs.length && (evs[j].t === 'hit' || evs[j].t === 'miss' || evs[j].t === 'sunk' || evs[j].t === 'elim'); j++) if (evs[j].t === 'hit' || evs[j].t === 'miss') last = [evs[j].x, evs[j].y];
       const from = cell(ev.path[0][0] - dx * 1.5, ev.path[0][1] - dy * 1.5), to = cell(last[0], last[1]); if (!SFX.at(from).sample('torpedo', { gain: 0.9 })) SFX.splash(); await torpedoRun(from, to, 0.5 + from.distanceTo(to) * 0.18); }
     else if (ev.t === 'spread') { toast('Fire spreads across the hull', '#ff7a2f', 1400); }
-    else if (ev.t === 'hit') { if (ev.by === me) setTimeout(() => TUT.on('hit'), 900); const c = cell(ev.x, ev.y); explode(c, 1); SFX.boom(1); addMarker(ev.x, ev.y, 'h'); if (ev.p === me) buzz([60, 40, 120]); await wait(380); }
-    else if (ev.t === 'miss') { if (ev.by === me) setTimeout(() => TUT.on('miss'), 700); const c = cell(ev.x, ev.y); splashFx(c); SFX.splash(); addMarker(ev.x, ev.y, 'm'); await wait(260); }
+    else if (ev.t === 'hit') { if (ev.by === me) { setTimeout(() => TUT.on('hit'), 900); setTimeout(() => HAP.hit('MEDIUM'), 300); } const c = cell(ev.x, ev.y); explode(c, 1); SFX.boom(1); addMarker(ev.x, ev.y, 'h'); if (ev.p === me) buzz([60, 40, 120]); await wait(380); }
+    else if (ev.t === 'miss') { if (ev.by === me || ev.p === me) setTimeout(() => HAP.hit('LIGHT'), 250); if (ev.by === me) setTimeout(() => TUT.on('miss'), 700); const c = cell(ev.x, ev.y); splashFx(c); SFX.splash(); addMarker(ev.x, ev.y, 'm'); await wait(260); }
     else if (ev.t === 'sunk') { if (ev.p !== me) setTimeout(() => TUT.on('sunk'), 6000); const s = G.players[ev.p].fleet[ev.i], names = s.n || 'ship';
       const final = evs.some((e) => e.t === 'elim' && e.p === ev.p);
       syncShips({ ...G, status: 'playing' }, true); const mesh = shipMeshes.get(ev.p + '-' + ev.i); const ctr = shipCenter(s);
@@ -1904,6 +1911,7 @@ $$('#langSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === 
 $$('#callSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-callouts') || 'on')); b.addEventListener('click', () => { store.set('fr-callouts', b.dataset.n); $$('#callSel button').forEach((q) => q.classList.toggle('on', q === b)); if (b.dataset.n === 'on') { audioOn(); CALL.siren(); } }); });
 $$('#mthemeSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === MUSIC.theme); b.addEventListener('click', () => { audioOn(); MUSIC.setTheme(b.dataset.n); if (!MUSIC.on) MUSIC.setOn(true); $$('#mthemeSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#sfxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === SFX.pack); b.addEventListener('click', () => { audioOn(); SFX.pack = b.dataset.n; store.set('fr-sfxpack', b.dataset.n); $$('#sfxSel button').forEach((q) => q.classList.toggle('on', q === b)); SFX.boom(); }); });
+$$('#hapSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (HAP.on ? 'on' : 'off')); b.addEventListener('click', () => { HAP.on = b.dataset.n === 'on'; store.set('fr-hap', b.dataset.n); $$('#hapSel button').forEach((q) => q.classList.toggle('on', q === b)); HAP.hit('HEAVY'); }); });
 $$('#againSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-again') || 'on')); b.addEventListener('click', () => { store.set('fr-again', b.dataset.n); $$('#againSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#reefSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-reefs') || 'on')); b.addEventListener('click', () => { store.set('fr-reefs', b.dataset.n); $$('#reefSel button').forEach((q) => q.classList.toggle('on', q === b)); }); });
 $$('#wxSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (store.get('fr-wx') || 'dusk')); b.addEventListener('click', () => { store.set('fr-wx', b.dataset.n); $$('#wxSel button').forEach((q) => q.classList.toggle('on', q === b)); if (mode === 'home') WX.set(WX.pref()); }); });
