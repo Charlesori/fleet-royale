@@ -1949,13 +1949,13 @@ function startLocal(tut) { const CM = tut && tut.camp != null ? CAMP[tut.camp] :
 }
 $('#btnBots').addEventListener('click', startLocal);
 $('#btnMenu').addEventListener('click', () => leaveGame());
-function leaveGame() { if (evFx) applyEventFx(null, false); WX.set(WX.pref()); if (mode === 'online') NET.leave(); resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
+function leaveGame() { if (evFx) applyEventFx(null, false); WX.set(WX.pref()); if (mode === 'online') { try { if (NET.code && NET.doc && NET.doc.status !== 'lobby') NET.seats(NET.code).doc(BK.uid).update({ left: true, again: false }).catch(() => {}); } catch (e) {} NET.leave(); } resetBoard(); mode = 'home'; setZones(null, [{}, {}, {}, {}]); show('home'); refreshRejoin(); showDemo(); MUSIC.setLevel(0);
   Object.assign(camGoal, { tx: 0, tz: 0, r: fitRadius(2 * B + 1) + 4, phi: 1.05 }); }
 $('#btnHome').addEventListener('click', leaveGame);
 $('#btnReplay').addEventListener('click', () => REPLAY.start());
 $('#btnClip').addEventListener('click', () => CLIP.show()); $('#clipShare').addEventListener('click', () => CLIP.share()); $('#clipX').addEventListener('click', () => { $('#clipVid').pause(); $('#clipBox').classList.add('hide'); }); $('#rpStop').addEventListener('click', () => { if (WATCH.on) WATCH.stop(); else REPLAY.stop(); }); $('#rpFast').addEventListener('click', () => { REPLAY.fast = !REPLAY.fast; $('#rpFast').textContent = REPLAY.fast ? 'Normal speed' : 'Fast ×3'; });
 $('#btnView').addEventListener('click', () => { show(null); viewAll(); });
-$('#btnAgain').addEventListener('click', () => { if (latest && latest.puzzle) { PUZ.start(); return; } if (latest && latest.hot) { HOT.open(); return; } if (mode === 'local' && latest && latest.camp != null) { const c = latest.camp, nx = latest.winner === me && c + 1 < CAMP.length && c + 1 <= campDone() ? c + 1 : c; startLocal({ camp: nx }); } else if (mode === 'local') startLocal(); else if (mode === 'online' && NET.isHost) NET.rematch(); else leaveGame(); });
+$('#btnAgain').addEventListener('click', () => { if (latest && latest.puzzle) { PUZ.start(); return; } if (latest && latest.hot) { HOT.open(); return; } if (mode === 'local' && latest && latest.camp != null) { const c = latest.camp, nx = latest.winner === me && c + 1 < CAMP.length && c + 1 <= campDone() ? c + 1 : c; startLocal({ camp: nx }); } else if (mode === 'local') startLocal(); else if (mode === 'online') { SFX.click(); if (NET.leads()) NET.rematch(); else { NET.vote(); $('#btnAgain').disabled = true; $('#btnAgain').textContent = 'Waiting for the host…'; } } else leaveGame(); });
 
 const iWon = (G) => G.winner === me || !!(G.teams && G.winTeam != null && G.teams[me] === G.winTeam);
 function finishGame(G) { if (REPLAY.on || WATCH.on) return; CLIP.finish().then((b) => { $('#btnClip').classList.toggle('hide', !b); }); if (G.hot) { HOT.on = false; PROF.p.ach = PROF.p.ach || {}; PROF.p.ach.hot = (PROF.p.ach.hot | 0) + 1; PROF.save(); MEDAL.check(); setTimeout(() => { showOver(G, null); $('#oTitle').textContent = G.players[G.winner].name.toUpperCase() + ' WINS'; $('#oSub').textContent = 'Last fleet afloat. Pass-and-play games do not earn merit or gold.'; }, 1500); return; } if (G.puzzle) { PUZ.finish(G); setTimeout(() => { showOver(G, null); const ok = !G.players[1].alive; $('#oTitle').textContent = ok ? 'PUZZLE SOLVED' : 'OUT OF SHELLS'; $('#oSub').textContent = ok ? 'Solved in ' + G.players[0].shots + ' shells. Compare scores in Hangar > Leaderboard > Puzzle.' : 'Try again tomorrow, or practise now.'; }, 1500); return; } if (G.camp != null && G.winner === me && G.players[me] && !G.campPaid) { G.campPaid = true; const m = CAMP[G.camp], p = PROF.p, first = (p.camp | 0) === G.camp;
@@ -1988,7 +1988,7 @@ function showOver(G, rep) {
     if (rep.after > rep.before) { setTimeout(() => { toast('Promoted to ' + R[rep.after].n, '#ffc53d', 4000); SFX.win(); SFX.speak('Congratulations. You have been promoted to ' + R[rep.after].n); }, 600); }
     else if (rep.unlocks.length) setTimeout(() => SFX.notes([784, 988, 1175], 'triangle', 0.1, 0.18), 600);
   }
-  $('#btnAgain').textContent = mode === 'online' && !NET.isHost ? 'Leave' : 'Play again';
+  $('#btnAgain').disabled = false; $('#btnAgain').textContent = mode === 'online' ? 'Rematch' : 'Play again'; if (mode === 'online') setTimeout(() => NET.overBtn(), 50);
   show('over');
 }
 function updateSkip() { const G = latest; const stale = mode === 'online' && NET.isHost && G && G.status === 'playing' && !G.players[G.turn].bot && G.turn !== me && Date.now() - G.turnAt > 75000;
@@ -2052,7 +2052,7 @@ const NET = {
     resetBoard(); mode = 'online'; store.set('fr-code', this.code); $('#lCode').textContent = this.code; show('lobby');
     const timer = setTimeout(() => { $('#lNote').textContent = 'Still connecting…'; }, 10000);
     this.unsub.push(this.ref(this.code).onSnapshot((s) => { clearTimeout(timer); if (!s.exists) { toast('The game was closed'); leaveGame(); return; } this.onGame(s.data()); }, (e) => { clearTimeout(timer); this.err(e); }));
-    this.unsub.push(this.seats(this.code).onSnapshot((q) => { this.seatDocs = q.docs.map((d) => ({ id: d.id, ...d.data() })); setTimeout(() => this.hostTick(), 0); }, () => {}));
+    this.unsub.push(this.seats(this.code).onSnapshot((q) => { this.seatDocs = q.docs.map((d) => ({ id: d.id, ...d.data() })); setTimeout(() => this.hostTick(), 0); this.overBtn(); }, () => {}));
     this.unsub.push(this.msgs(this.code).orderBy('at', 'desc').limit(30).onSnapshot((q) => {
       const first = !CHAT.primed; CHAT.primed = true;
       q.docs.slice().reverse().forEach((d) => CHAT.add({ id: d.id, ...d.data() }, !first)); }, () => {}));
@@ -2064,7 +2064,7 @@ const NET = {
       while (r.length < 4) r.push(botPlayer(r.length, names.shift() || 'Bot', 1));
       this.write({ roster: r, status: 'placing', G: null, qm: false, rocks: store.get('fr-reefs') !== 'off' ? FR.genRocks(this.doc.q || 8) : [] }); } },
   onGame(d) {
-    this.doc = d; this.roster = d.roster || []; me = this.roster.findIndex((p) => p.id === BK.uid);
+    this.doc = d; this.roster = d.roster || []; if (d.host) this.isHost = d.host === BK.uid; me = this.roster.findIndex((p) => p.id === BK.uid);
     if (d.status === 'lobby') { this.inPlacement = false; this.drawLobby(d); return; }
     if (me < 0) { toast('The lobby was full'); leaveGame(); return; }
     if (d.status === 'placing') {
@@ -2114,9 +2114,20 @@ const NET = {
   push(G) { this.write({ G, status: G.status }); },
   sendVoice(to, b64, mime, dur) { if (!this.code) return; this.msgs(this.code).add({ from: BK.uid, name: (this.roster[me] || {}).name || PROF.p.name, seat: me, to, text: '(voice)', voice: b64, mime: String(mime).slice(0, 40), dur, at: Date.now() }).catch(() => toast('Radio message not sent')); },
   send(to, text, asName, asSeat) { if (!this.code) return; this.msgs(this.code).add({ from: BK.uid, name: asName || (this.roster[me] || {}).name || PROF.p.name, seat: asSeat != null ? asSeat : me, to, text: String(text).slice(0, 120), at: Date.now() }).catch(() => toast('Message not sent')); },
-  async rematch() { const humans = this.roster.filter((p) => !p.bot);
-    for (const h of humans) { try { await this.seats(this.code).doc(h.id).update({ ready: false, fleet: null }); } catch (e) {} }
-    this.inPlacement = false; this.started = false; this.write({ status: 'placing', G: null, rocks: store.get('fr-reefs') !== 'off' ? FR.genRocks(this.doc.q || 8) : [] }); },
+  seatOf(id) { return (this.seatDocs || []).find((x) => x.id === id) || {}; },
+  // Who runs the rematch: the host, or the first captain still here if the host left.
+  leads() { const d = this.doc; if (!d) return false; if (this.isHost) return true; const hostGone = this.seatOf(d.host).left; if (!hostGone) return false;
+    const stay = this.roster.filter((p) => !p.bot && !this.seatOf(p.id).left); return stay.length && stay[0].id === BK.uid; },
+  votes() { const hs = this.roster.filter((p) => !p.bot && !this.seatOf(p.id).left); return { n: hs.filter((p) => p.id === BK.uid ? true : this.seatOf(p.id).again).length, of: hs.length }; },
+  vote() { this.seats(this.code).doc(BK.uid).update({ again: true }).catch(() => {}); },
+  overBtn() { if ($('#over').classList.contains('hide') || mode !== 'online' || !this.doc || this.doc.status !== 'over' && !(latest && latest.status === 'over')) return;
+    const b = $('#btnAgain'), v = this.votes(); if (this.leads()) { b.disabled = false; b.textContent = 'Rematch · ' + v.n + '/' + v.of + ' ready'; }
+    else { const mine = this.seatOf(BK.uid).again; b.disabled = !!mine; b.textContent = mine ? 'Waiting for ' + (this.seatOf(this.doc.host).left ? 'the others' : 'the host') + '… (' + v.n + '/' + v.of + ')' : 'Rematch'; } },
+  async rematch() { const gone = new Set(this.roster.filter((p) => !p.bot && this.seatOf(p.id).left).map((p) => p.id)); const roster = this.roster.filter((p) => !gone.has(p.id));
+    if (roster.length < 2) { toast('Everyone else has left. Add a bot or host a new game.', '#ffd23f', 3500); return; }
+    const humans = roster.filter((p) => !p.bot);
+    for (const h of humans) { try { await this.seats(this.code).doc(h.id).update({ ready: false, fleet: null, again: false }); } catch (e) {} }
+    this.inPlacement = false; this.started = false; this.write({ roster, host: this.isHost ? this.doc.host : BK.uid, status: 'placing', G: null, rocks: store.get('fr-reefs') !== 'off' ? FR.genRocks(this.doc.q || 8) : [] }); },
   leave() { this.unsub.forEach((u) => { try { u(); } catch (e) {} }); this.unsub = []; clearInterval(this.qmTimer); this.doc = null; this.code = null; this.isHost = false; this.inPlacement = false; this.seatDocs = null; this.started = false; },
 };
 function resetBoardKeepChat() { const l = CHAT.list, s = CHAT.seen, p = CHAT.primed; resetBoard(); CHAT.list = l; CHAT.seen = s; CHAT.primed = p; CHAT.render(); }
@@ -2139,7 +2150,7 @@ $('#btnLeave').addEventListener('click', () => { store.del('fr-code'); leaveGame
 const PRES = {
   last: 0, where() { return mode === 'online' && NET.doc ? (NET.doc.status === 'lobby' ? { st: 'lobby', code: NET.code } : { st: 'battle', code: NET.code }) : mode === 'local' ? { st: 'bots' } : { st: 'home' }; },
   ping(force) { if (!BK.db || !BK.uid) return; const w = JSON.stringify(this.where()); if (!force && w === this.lw && Date.now() - this.last < 55000) return;
-    this.lw = w; this.last = Date.now(); BK.db.doc('profiles/' + BK.uid).update({ seen: Date.now(), where: JSON.parse(w), name: PROF.p.name, tag: PROF.p.tag }).catch(() => {}); },
+    this.lw = w; this.last = Date.now(); BK.db.doc('profiles/' + BK.uid).update({ seen: Date.now(), where: JSON.parse(w), name: PROF.p.name || 'Captain', tag: PROF.p.tag || '' }).catch(() => {}); },
 };
 setInterval(() => PRES.ping(true), 60000);
 const FRIENDS = {
