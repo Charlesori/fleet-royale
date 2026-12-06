@@ -504,12 +504,12 @@ const MODELS = { on: store.get('fr-models') !== 'classic', lib: {}, ready: false
   FOR: { battle: 'simple_battleship', monitor: 'simple_battleship', arsenal: 'simple_battleship', command: 'simple_battleship',
     cruiser: 'lowpoly_battleship', missile: 'lowpoly_battleship', aa: 'lowpoly_battleship', destroyer: 'lowpoly_battleship', picket: 'lowpoly_battleship', ew: 'lowpoly_battleship', minelayer: 'lowpoly_battleship',
     patrol: 'military_boat', tender: 'military_boat', hydro: 'military_boat', sub: 'submarine_b' },
-  PLANES: { prop: 'aeroplane', jet: 'jet_a' },
+  PLANES: { prop: 'aeroplane', jet: 'jet_a', heli: 'helicopter' },
   // Planes: glTF models face +z, so turn them to fly along +x like the game's own planes; wingspan about 1.2.
   normP(o) { const piv = new THREE.Group(); o.rotation.y = Math.PI / 2; piv.add(o); piv.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(piv), sz = b.getSize(new THREE.Vector3());
     o.scale.multiplyScalar(1.25 / Math.max(sz.x, sz.z)); piv.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(piv); const c = b.getCenter(new THREE.Vector3()); o.position.sub(c); return piv; },
   plane(style) { const n = this.PLANES[style]; if (!this.on || !n || !this.lib[n]) return null; const g = new THREE.Group(); g.add(this.lib[n].clone(true)); return g; },
-  load() { if (!THREE.GLTFLoader) return; const L = new THREE.GLTFLoader(), names = [...new Set(Object.values(this.FOR))]; let left = names.length + 2;
+  load() { if (!THREE.GLTFLoader) return; const L = new THREE.GLTFLoader(), names = [...new Set(Object.values(this.FOR))]; let left = names.length + 3;
     Object.values(this.PLANES).forEach((n) => L.load('models/' + n + '.glb', (g) => { this.lib[n] = this.normP(g.scene); if (--left === 0) this.done(); }, undefined, () => { if (--left === 0) this.done(); }));
     names.forEach((n) => L.load('models/' + n + '.glb', (g) => { this.lib[n] = this.norm(g.scene, n); if (--left === 0) this.done(); }, undefined, () => { if (--left === 0) this.done(); })); },
   // Turn every model to face +x, unit length, centred, keel at y=0.
@@ -770,7 +770,8 @@ function launchPoint(G, by) {
   const P = G.players[by]; const alive = P.fleet.filter((s, i) => !G.sunk.some((q) => q.p === by && q.i === i));
   const s = (alive[0] || P.fleet[0]); const c = s.cells[0]; const v = cell(c[0], c[1]); v.y = 0.45; return v;
 }
-const jetGroup = () => { { const mp = MODELS.plane('jet'); if (mp) { mp.scale.setScalar(1.3); return mp; } } const g = new THREE.Group(); const body = cyl(0.06, 0.12, 1.1, M.dark, 8); body.rotation.z = Math.PI / 2; g.add(body);
+function bomberGroup(kind) { if (kind === 'classic') return jetGroup(true); const mp = MODELS.plane(kind); if (mp) { mp.scale.setScalar(kind === 'heli' ? 1.1 : 1.3); if (kind === 'heli') { mp.userData.heli = true; } return mp; } return jetGroup(true); }
+const jetGroup = (classic) => { if (!classic) { const mp = MODELS.plane('jet'); if (mp) { mp.scale.setScalar(1.3); return mp; } } const g = new THREE.Group(); const body = cyl(0.06, 0.12, 1.1, M.dark, 8); body.rotation.z = Math.PI / 2; g.add(body);
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 8), M.dark); nose.rotation.z = -Math.PI / 2; nose.position.x = 0.7; g.add(nose);
   const w = box(0.35, 0.02, 1.1, M.hull); g.add(w); const t = box(0.18, 0.02, 0.45, M.hull); t.position.x = -0.45; g.add(t);
   const f = box(0.18, 0.25, 0.02, M.hull); f.position.set(-0.47, 0.12, 0); g.add(f); return g; };
@@ -832,7 +833,7 @@ function planeRun(prev, ev, A) {
 }
 function airFly(ev) {
   return new Promise((res) => {
-    const j = jetGroup(); scene.add(j); const c = cell(ev.x, ev.y); const dirV = ev.dir === 'h' ? V(1, 0, 0) : V(0, 0, 1);
+    const bm = (latest && latest.players[ev.by] && latest.players[ev.by].bomber) || 'jet'; const j = bomberGroup(bm); scene.add(j); const c = cell(ev.x, ev.y); const dirV = ev.dir === 'h' ? V(1, 0, 0) : V(0, 0, 1);
     const from = c.clone().addScaledVector(dirV, -16).setY(3.2), to = c.clone().addScaledVector(dirV, 16).setY(3.6);
     j.lookAt(to); j.rotateY(-Math.PI / 2); j.position.copy(from); SFX.jet(2.2); let fired = false;
     tween(2.2, (k) => { j.position.lerpVectors(from, to, k); j.rotation.x = Math.sin(k * 6) * 0.08;
@@ -1553,7 +1554,7 @@ const PROF = {
   save() { const p = this.p; p.rank = META.rankOf(p.xp); store.set('fr-profile', JSON.stringify(p));
     if (BK.db && BK.uid) BK.db.doc('profiles/' + BK.uid).set(JSON.parse(JSON.stringify(p))).catch(() => {}); renderMe(); },
   seatInfo(n = 4, pu = 3) { const p = this.p; const gear = META.seatGear(p, n, pu); try { gear.ships = (gear.ships || []).map((u) => (typeof u === 'object' && CREW.lvl(FR.HULLS[u.sid].cls) >= 3 ? { ...u, crew: 1 } : u)); } catch (e) {}
-    return { captain: p.captain || '', doctrine: p.doctrine || '', name: p.name, rank: META.rankOf(p.xp), skin: p.skin, flag: p.flag || '', mk: META.mkOf(p), ...gear }; },
+    return { bomber: p.bomber || 'jet', captain: p.captain || '', doctrine: p.doctrine || '', name: p.name, rank: META.rankOf(p.xp), skin: p.skin, flag: p.flag || '', mk: META.mkOf(p), ...gear }; },
 };
 function renderMe() {
   const p = PROF.p, r = META.rankOf(p.xp), R = META.RANKS, nx = R[r + 1];
@@ -1585,6 +1586,8 @@ const HV = {
     if (this.subj.kind === 'ship') { const h = FR.HULLS[this.subj.id], own = p.ships[this.subj.id], st = FR.shipStats(own ? { sid: this.subj.id, ...own } : { sid: this.subj.id }), len = FR.CLASSES[h.cls].len;
       g = buildShip(h.cls, len, 0x45a0ff, sk, h.style); decorateShip(g, st); g.position.x = 0; this.fit = len;
       label = h.n; sub = (own ? '' : 'Not owned yet · ') + 'Armour ' + st.def + ' · Stealth ' + st.stealth + (st.crew ? ' · Damage crew' : '') + (skin && skin !== p.skin ? ' · preview: ' + META.SKINS.find((k) => k.id === skin).n : ''); }
+    else if (this.subj.kind === 'bomber') { const k = this.subj.id; g = new THREE.Group(); const pm = bomberGroup(k); pm.scale.multiplyScalar(1.4); pm.position.y = 0.6; g.add(pm); this.fit = 3.2;
+      label = { jet: 'Stealth jet', prop: 'WWII bomber', heli: 'Gunship heli', classic: 'Classic jet' }[k] || 'Bomber'; sub = 'Your Airstrike bomber'; }
     else { const A = FR.AIRCRAFT[this.subj.id], lv = (p.planes[this.subj.id] || { lvl: 1 }).lvl; g = new THREE.Group(); const pm = planeMesh(A.style); decoratePlane(pm, lv, A.style); pm.scale.setScalar(1.6); pm.position.y = 0.6; g.add(pm); this.fit = 3.2;
       label = A.n + (lv > 1 ? ' ' + ['', '', 'II', 'III'][lv] : ''); sub = lv >= 3 ? 'Fully upgraded: missiles, drop tanks, gold trim' : lv === 2 ? 'Upgraded: wing missiles fitted' : 'Standard fit. Upgrade to add hardpoints.'; }
     this.obj = g; this.sc.add(g); $('#hvName').textContent = label; $('#hvSub').textContent = sub;
@@ -1670,6 +1673,10 @@ async function renderHangar() {
       body.appendChild(it); });
   } else if (htab === 'air') {
     body.appendChild(el('p', 'note', 'Aircraft fly from your Carrier and cost no energy: after each mission they refuel for a few turns. Each plane you take counts as one power-up. If your carrier sinks, your aircraft are lost.'));
+    { body.appendChild(el('h3', 'slothead', 'Your Airstrike bomber')); body.appendChild(el('p', 'note', 'Pick the plane that flies your Airstrike. Everyone you bomb sees it.'));
+      const seg = el('div', 'seg'); [['jet', 'Stealth jet'], ['prop', 'WWII bomber'], ['heli', 'Gunship heli'], ['classic', 'Classic jet']].forEach(([k, n]) => { const b = el('button', (p.bomber || 'jet') === k ? 'on' : null, n);
+        b.onclick = () => { p.bomber = k; PROF.save(); SFX.click(); renderHangar(); setTimeout(() => HV.show({ kind: 'bomber', id: k }), 50); }; seg.appendChild(b); }); body.appendChild(seg);
+      body.appendChild(el('h3', 'slothead', 'Aircraft for your carrier')); }
     Object.entries(FR.AIRCRAFT).sort((a, b) => a[1].price - b[1].price).forEach(([id, A]) => { const own = p.planes[id], eq = p.loadout.includes('p:' + id);
       const cd = A.cd ? 'Refuels in ' + Math.max(2, A.cd - ((own ? own.lvl : 1) - 1)) + ' turns.' : 'Always on.';
       const it = item({ title: A.n + (own && own.lvl > 1 ? ' ' + ['', '', 'II', 'III'][own.lvl] : ''), sub: A.d + ' ' + cd, tag: !own ? 'for sale' : eq ? 'favourite' : 'tap to favourite', ok: eq, on: eq,

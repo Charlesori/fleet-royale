@@ -210,7 +210,7 @@
       const lens = lensOf(comp); const fleet0 = validFleet(p.fleet, i, lens) ? p.fleet : randomFleet(i, lens, rnd);
       const kit = cleanKit(p.kit, pu); const air = opts.stock ? [] : cleanAir(p.air).slice(0, Math.max(0, pu - kit.length));
       const P = {
-        id: p.id, name: p.name, bot: !!p.bot, color: COLORS[i], skin: p.skin || 'standard', rank: p.rank | 0, flag: String(p.flag || '').slice(0, 18),
+        id: p.id, name: p.name, bot: !!p.bot, color: COLORS[i], skin: p.skin || 'standard', bomber: ['jet', 'prop', 'heli', 'classic'].includes(p.bomber) ? p.bomber : 'jet', rank: p.rank | 0, flag: String(p.flag || '').slice(0, 18),
         kit, mk: p.mk && typeof p.mk === 'object' ? p.mk : {}, lvl: p.lvl == null ? 1 : p.lvl, heat: p.bot && p.heat && typeof p.heat === 'object' ? p.heat : null,
         mods: opts.stock ? [] : cleanMods(p.mods), air, energy: 1, alive: true, hits: 0, shots: 0, airUsed: false, medic: 0, mines: [], decoys: [],
         st: { use: {}, hitw: {}, sinks: 0, kills: 0, carriers: 0, lost: 0 },
