@@ -521,6 +521,7 @@ const MODELS = { on: store.get('fr-models') !== 'classic', lib: {}, ready: false
     const stripe = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.5 });
     [-1, 1].forEach((sd) => { const st = new THREE.Mesh(new THREE.BoxGeometry(L * 0.8, 0.035, 0.012), stripe); st.position.set(0, sub ? b.max.y * 0.55 : 0.03, sd * (sz.z / 2 * (sub ? 0.7 : 0.92) + 0.005)); if (sub) st.scale.x = 0.6; g.add(st); });
     const flag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.01), stripe); flag.position.set(-L * 0.42, b.max.y + 0.06, 0); g.add(flag);
+    if (!sub && style !== 'patrol' && style !== 'tender') { const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.16, 6), UPM.dark || new THREE.MeshStandardMaterial({ color: 0x222222 })); mast.position.set(-L * 0.04, b.max.y + 0.06, 0); g.add(mast); const rb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.24), new THREE.MeshStandardMaterial({ color: 0x2a2d30, metalness: 0.5, roughness: 0.5 })); rb.position.set(-L * 0.04, b.max.y + 0.15, 0); g.add(rb); g.userData.spin = [rb]; }
     g.userData.L = L; g.userData.deckY = Math.max(0.12, b.max.y * (sub ? 0.7 : 0.38)); [0.28, -0.22].forEach((x) => { const t = new THREE.Group(); t.position.set(x * L, b.max.y * 0.55, 0); g.add(t); g.userData.turrets.push(t); });
     return g; },
 };
@@ -551,7 +552,7 @@ function buildShip(k, len, color, skin, style) {
     if (style !== 'monitor') {
       add(box(L * 0.28, 0.22, W * 0.6, HM), -L * 0.08, 0.26, 0); add(box(L * 0.16, 0.13, W * 0.55, HM), -L * 0.03, 0.43, 0);
       add(box(L * 0.162, 0.04, W * 0.56, M.glass), -L * 0.03, 0.46, 0); add(cyl(0.025, 0.03, 0.45, M.dark), -L * 0.1, 0.7, 0);
-      add(box(0.03, 0.03, 0.3, M.dark), -L * 0.1, 0.8, 0); add(cyl(0.08, 0.1, 0.22, M.dark), -L * 0.24, 0.4, 0);
+      { const rb = add(box(0.03, 0.03, 0.3, M.dark), -L * 0.1, 0.8, 0); (g.userData.spin = g.userData.spin || []).push(rb); } add(cyl(0.08, 0.1, 0.22, M.dark), -L * 0.24, 0.4, 0);
     }
     const tur = (x, y, s2, rot) => { const t = turret(); t.position.set(x, y, 0); t.scale.setScalar(s2 || 1); if (rot) t.rotation.y = Math.PI; g.add(t); g.userData.turrets.push(t); return t; };
     if (style === 'monitor') { tur(L * 0.12, 0.22, 1.8); add(box(L * 0.2, 0.18, W * 0.5, HM), -L * 0.25, 0.24, 0); add(cyl(0.025, 0.03, 0.4, M.dark), -L * 0.25, 0.5, 0); }
@@ -933,6 +934,7 @@ function frameBody() {
       if (k > 0.35 && !u.scorched) { u.scorched = true; g.traverse((o) => { if (o.isMesh && o !== u.foam && o.material && o.material.color && !o.material.isMeshBasicMaterial) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); } }); }
       if (k < 1 && Math.random() < 0.5) { const p = g.localToWorld(V(rand(-0.5, 0.5) * (u.L || 1), 0.3, 0)); if (p.y > -0.1) { FX.spawn(0, p, V(rand(-.2, .2), rand(.8, 1.5), rand(-.2, .2)), rand(.5, .9), rand(.4, .7)); SMOKE.spawn(2, p.clone(), V(rand(-.2, .2), rand(.7, 1.3), rand(-.2, .2)), 3, rand(.5, .8)); } else SMOKE.spawn(3, p.setY(0.05), V(rand(-.3, .3), rand(.5, 1.2), rand(-.3, .3)), 0.7, 0.12); } }
     else { const dm = g.userData.dmg || 0; const dive = g.userData.sub && !dm ? -0.16 * Math.max(0, Math.min(1, (Math.sin(T * 0.3 + b.x * 1.7) - 0.1) * 2.5)) : 0; g.position.y = h + 0.02 - dm * 0.12 + dive; g.rotation.z = Math.sin(T * 1.3 + b.x) * 0.04 + dm * 0.08; g.rotation.x = Math.sin(T * 1.1 + b.z) * 0.03 + dm * 0.17;
+      const sp = g.userData.spin; if (sp && !g.userData.sunk) for (let i = 0; i < sp.length; i++) sp[i].rotation.y += dt * 2.2;
       const fl = g.userData.flames; if (fl) for (const f of fl) { const q = f.userData.ph + T * 13; const sz = f.userData.sz; f.scale.set(sz * (0.8 + 0.25 * Math.sin(q * 1.7)), sz * (0.75 + 0.45 * Math.abs(Math.sin(q))), sz * (0.8 + 0.25 * Math.cos(q * 1.3))); f.rotation.y = q * 0.3; }
       { const sk = g.userData.smokes; if (dm > 0.3 && Math.random() < dm * 0.04 && sk && sk.length) { const p = g.localToWorld(sk[Math.floor(Math.random() * sk.length)].clone()); FX.spawn(0, p, V(rand(-.6, .6), rand(.8, 1.6), rand(-.6, .6)), rand(.08, .14), 0.5); } }
       const sm = g.userData.smokes; if (sm && sm.length && Math.random() < 0.18 * sm.length * (1 + dm)) { const p = g.localToWorld(sm[Math.floor(Math.random() * sm.length)].clone()); SMOKE.spawn(2, p, V(rand(-.1, .1), rand(.5, .9), rand(-.1, .1)), 2.2 + dm * 1.5, 0.28 + dm * 0.25); if (Math.random() < 0.3) FX.spawn(0, p.clone(), V(rand(-.1, .1), rand(.3, .6), rand(-.1, .1)), rand(.2, .35), 0.3); } if (g.userData.foam) g.userData.foam.material.opacity = 0.5 + Math.sin(T * 2 + b.x) * 0.15; } });
