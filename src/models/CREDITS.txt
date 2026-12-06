@@ -1,0 +1,9 @@
+3D models from Poly Pizza (poly.pizza). Licence per model:
+- simple_battleship.glb: "Simple Battleship" by Thomas de Rivaz, CC BY 3.0 (https://poly.pizza/m/aYAmfkUYZjg)
+- lowpoly_battleship.glb: "low poly battleship" by angelo raffaele Catalano, CC BY 3.0 (https://poly.pizza/m/cqV6mUkn7Ow)
+- military_boat.glb: "Military Boat" by Zsky, CC BY 3.0 (https://poly.pizza/m/wouBxOe3CD)
+- submarine_b.glb: "Submarine" by Poly by Google, CC BY 3.0 (https://poly.pizza/m/dfSQmeuuYt3)
+- submarine_a.glb: "Submarine" by Poly by Google, CC BY 3.0 (https://poly.pizza/m/8PgPdFGg3MO)
+- jet_a.glb: "Jet" by jeremy, CC BY 3.0 (https://poly.pizza/m/6fyLMORhgGK)
+- aeroplane.glb: "Aeroplane" by Gilang Romadhan, CC BY 3.0 (https://poly.pizza/m/9VeIc0cybp4)
+- helicopter.glb: "Helicopter" by Zsky, CC BY 3.0 (https://poly.pizza/m/hG2Qr0A3zR)

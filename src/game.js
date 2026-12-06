@@ -482,8 +482,39 @@ function skinMat(id) {
   if (S.emis) { m.emissive = new THREE.Color(S.glow || 0xff6a1a); m.emissiveMap = mk(true); m.emissiveIntensity = 1.5; }
   return (skinCache[id] = m);
 }
+/* ======================= DETAILED 3D SHIP MODELS (Poly Pizza, CC BY; see models/CREDITS.txt) ======================= */
+const MODELS = { on: store.get('fr-models') !== 'classic', lib: {}, ready: false,
+  FOR: { battle: 'simple_battleship', monitor: 'simple_battleship', arsenal: 'simple_battleship', command: 'simple_battleship',
+    cruiser: 'lowpoly_battleship', missile: 'lowpoly_battleship', aa: 'lowpoly_battleship', destroyer: 'lowpoly_battleship', picket: 'lowpoly_battleship', ew: 'lowpoly_battleship', minelayer: 'lowpoly_battleship',
+    patrol: 'military_boat', tender: 'military_boat', hydro: 'military_boat', sub: 'submarine_b' },
+  load() { if (!THREE.GLTFLoader) return; const L = new THREE.GLTFLoader(), names = [...new Set(Object.values(this.FOR))]; let left = names.length;
+    names.forEach((n) => L.load('models/' + n + '.glb', (g) => { this.lib[n] = this.norm(g.scene, n); if (--left === 0) this.done(); }, undefined, () => { if (--left === 0) this.done(); })); },
+  // Turn every model to face +x, unit length, centred, keel at y=0.
+  norm(o, n) { const piv = new THREE.Group(); piv.add(o); o.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
+    if (sz.z > sz.x) { o.rotation.y = Math.PI / 2; } if (this.FLIP[n]) o.rotation.y += Math.PI; piv.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(piv); sz = b.getSize(new THREE.Vector3());
+    const s = 1 / sz.x; o.scale.multiplyScalar(s); piv.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(piv); const c = b.getCenter(new THREE.Vector3()); o.position.x -= c.x; o.position.z -= c.z; o.position.y -= b.min.y;
+    o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return piv; },
+  FLIP: {},
+  done() { this.ready = true; if (!this.on) return; try { shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); if (latest) syncShips(latest, false); if (typeof HV !== 'undefined' && HV.subj && !$('#hangar').classList.contains('hide')) renderHangar(); } catch (e) {} },
+  ship(style, len, color, skin) { const src = this.lib[this.FOR[style]]; if (!this.on || !src) return null;
+    const g = new THREE.Group(); g.userData.turrets = []; g.userData.model = true; const L = len * 0.94, sub = style === 'sub';
+    const m = src.clone(true); const tint = skin && skin !== 'standard' ? skinMat(skin).color : null;
+    m.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); if (tint && o.material.color) o.material.color.lerp(tint, 0.5); } });
+    m.scale.setScalar(L); m.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3());
+    const wMax = style === 'patrol' || style === 'tender' ? 0.62 : 0.7; if (sz.z > wMax) m.scale.z *= wMax / sz.z; const hMax = sub ? 0.34 : 0.95; if (sz.y > hMax) m.scale.y *= hMax / sz.y;
+    m.position.y = sub ? -0.24 : -0.1; g.add(m); m.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(m); sz = b.getSize(new THREE.Vector3());
+    // Player-colour waterline so you can tell fleets apart, plus hidden gun mounts for the firing effects.
+    const stripe = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.5 });
+    [-1, 1].forEach((sd) => { const st = new THREE.Mesh(new THREE.BoxGeometry(L * 0.8, 0.035, 0.012), stripe); st.position.set(0, 0.03, sd * (sz.z / 2 * 0.92 + 0.005)); g.add(st); });
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.01), stripe); flag.position.set(-L * 0.42, b.max.y + 0.06, 0); g.add(flag);
+    [0.28, -0.22].forEach((x) => { const t = new THREE.Group(); t.position.set(x * L, b.max.y * 0.55, 0); g.add(t); g.userData.turrets.push(t); });
+    return g; },
+};
+$$('#modelSel button').forEach((b) => { b.classList.toggle('on', b.dataset.n === (MODELS.on ? 'real' : 'classic')); b.addEventListener('click', () => { MODELS.on = b.dataset.n === 'real'; store.set('fr-models', b.dataset.n); $$('#modelSel button').forEach((q) => q.classList.toggle('on', q === b)); MODELS.ready = true; MODELS.done(); if (!MODELS.on) { shipMeshes.forEach((g) => shipGroup.remove(g)); shipMeshes.clear(); if (latest) syncShips(latest, false); } }); });
+setTimeout(() => MODELS.load(), 300);
 function buildShip(k, len, color, skin, style) {
   style = style || { carrier: 'carrier', battleship: 'battle', cruiser: 'cruiser', patrol: 'patrol' }[k] || 'cruiser';
+  { const mg = MODELS.ship(style, len, color, skin); if (mg) return mg; }
   const HM = skinMat(skin || 'standard'); const DK = skin && skin !== 'standard' ? HM : M.deck;
   const flat = style === 'carrier' || style === 'stealth', sub = style === 'sub';
   const g = new THREE.Group(); g.userData.turrets = []; const L = len * 0.94, W = flat ? 0.62 : style === 'monitor' ? 0.6 : style === 'hydro' ? 0.4 : 0.5, H = sub ? 0.16 : 0.22;
@@ -2520,5 +2551,5 @@ renderName(); renderMe(); showDemo(); show('home'); frame();
 document.addEventListener('pointerdown', () => audioOn(), { once: true });
 (async () => { await initBackend(); await PROF.load(); renderName(); renderMe(); showDemo(); NET.init(); FRIENDS.start(); PRES.ping(true); GACC.render(); CUP.note(); CUP.claim(); SEASON.claim(); setInterval(() => CUP.note(), 600000); })();
 if (window.I18N) { I18N.start(); $$('#langSel button').forEach((q) => q.classList.toggle('on', q.dataset.n === I18N.lang)); }
-window.__fr = { MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__fr = { MODELS, buildShip, MEDAL, PROF, PCARD, openHangar, myId, get sfx() { return Object.fromEntries(Object.entries(SFX.buf).map(([k, v]) => [k, v.length])); }, get latest() { return latest; }, get mode() { return mode; }, fireAt(x, y, w = 'fire', dir) { UI.weapon = w; if (dir) UI.dir = dir; UI.aim = [x, y]; fireNow(); }, CLIP, PROF, CHAT, openHangar: (t) => openHangar(t), get placing() { return placing; }, scene, renderer, screenOf(x, y) { const v = cell(x, y).project(camera); const r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 }
